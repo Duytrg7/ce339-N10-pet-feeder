@@ -3,6 +3,14 @@
 #include "addons/RTDBHelper.h"
 #include <math.h>
 
+// TODO: xoá cả file này khi chuyển sang MqttService
+#ifndef FIREBASE_API_KEY
+#define FIREBASE_API_KEY ""
+#endif
+#ifndef FIREBASE_DATABASE_URL
+#define FIREBASE_DATABASE_URL ""
+#endif
+
 void FirebaseService::begin()
 {
     config.api_key = FIREBASE_API_KEY;
