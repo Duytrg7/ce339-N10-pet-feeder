@@ -163,8 +163,46 @@ _[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
 
 ## Quy trình làm việc
 
-- Không push thẳng `main`. Mỗi việc làm trên một branch riêng (`feat/...`, `fix/...`), sau đó mở Pull Request và cần một thành viên khác review trước khi merge.
-- Commit nhỏ, mô tả rõ việc đã làm. Lịch sử commit là căn cứ đánh giá đóng góp.
+### Thiết lập lần đầu (mỗi thành viên làm một lần)
+
+1. **Đặt tên và email cho Git.** Email phải **trùng với email đã xác minh trên tài khoản GitHub** (GitHub → Settings → Emails). Sai email thì commit không được tính cho bạn.
+   ```powershell
+   git config --global user.name "Họ Tên Thật"
+   git config --global user.email "email-dang-ky-GitHub@..."
+   git config --global --list | Select-String "user\."
+   ```
+2. **Chấp nhận lời mời vào repo** qua email hoặc tại [github.com/notifications](https://github.com/notifications).
+3. **Clone repo về máy:**
+   ```powershell
+   git clone https://github.com/Duytrg7/ce339-N07-pet-feeder.git
+   cd ce339-N07-pet-feeder
+   ```
+4. **Tạo file bí mật:** sao chép `firmware/src/secrets.example.h` thành `firmware/src/secrets.h` rồi điền thông tin. **Không commit file `secrets.h`.**
+   ```powershell
+   Copy-Item firmware\src\secrets.example.h firmware\src\secrets.h
+   ```
+
+### Mỗi lần làm một việc mới
+
+```powershell
+git checkout main
+git pull                                  # lấy code mới nhất
+git checkout -b feat/ten-viec             # ví dụ: feat/mqtt-service
+# ... code ...
+git add .
+git status                                # kiểm tra: không có secrets.h, .pio
+git commit -m "Mô tả ngắn việc đã làm"
+git push -u origin feat/ten-viec
+```
+
+Sau đó lên GitHub mở **Pull Request** vào `main`. Cần một thành viên khác review rồi mới merge.
+
+### Quy tắc
+
+- **Không push thẳng `main`.** Đặt tên branch theo việc: `feat/...` cho tính năng mới, `fix/...` cho sửa lỗi, `docs/...` cho tài liệu.
+- **Commit nhỏ, thường xuyên, mô tả rõ việc đã làm.** Lịch sử commit là căn cứ đánh giá đóng góp từng người.
+- **Code có dùng AI** thì ghi vào mục [Sử dụng AI](#sử-dụng-ai) và `docs/ai-log.md`.
+- **Kiểm tra đóng góp:** `git shortlog -sne --all`. Mỗi người chỉ được có **một dòng**. Một người hiện 2 dòng nghĩa là đã commit bằng tên hoặc email khác, cần đặt lại theo bước 1.
 
 ---
 
