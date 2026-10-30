@@ -140,21 +140,63 @@ ce339-N07-pet-feeder/
 
 ---
 
+## Chuẩn bị môi trường
+
+### Phần mềm cần cài
+
+| Phần mềm | Dùng để | Tải về | Kiểm tra đã cài |
+|---|---|---|---|
+| **Git** | Quản lý mã nguồn (bắt buộc) | Windows: [git-scm.com/download/win](https://git-scm.com/download/win) · macOS: `xcode-select --install` · Ubuntu: `sudo apt install git` | `git --version` |
+| **VS Code** | Viết code | [code.visualstudio.com](https://code.visualstudio.com/) | `code --version` |
+| **PlatformIO IDE** (extension VS Code) | Build, nạp firmware ESP32 | Trong VS Code: Extensions (`Ctrl+Shift+X`) → tìm *PlatformIO IDE* → Install | Biểu tượng PlatformIO (đầu kiến) xuất hiện ở thanh bên trái |
+| **Wokwi for VS Code** (tuỳ chọn) | Mô phỏng cục bộ | Extensions → tìm *Wokwi Simulator* → Install (cần license miễn phí) | Lệnh `Wokwi: Start Simulator` có trong `Ctrl+Shift+P` |
+| **Python 3.10+** | Backend TH4, script AI | [python.org/downloads](https://www.python.org/downloads/) (Windows: tick *Add python.exe to PATH*) | `python --version` |
+
+> Khi cài Git trên Windows, giữ các lựa chọn mặc định. Bộ cài kèm sẵn **Git Bash**. Cài xong phải **đóng và mở lại** PowerShell / VS Code thì lệnh `git` mới nhận.
+
+### Chạy lệnh ở đâu
+
+Mỗi khối lệnh trong README đều ghi rõ terminal cần dùng:
+
+| Nhãn | Mở bằng cách |
+|---|---|
+| **PowerShell** (Windows) | Nhấn `Win`, gõ *PowerShell*, Enter. Hoặc trong VS Code: `` Ctrl+` `` |
+| **Git Bash** (Windows) | Chuột phải trong thư mục → *Open Git Bash here* |
+| **Terminal** (macOS / Linux) | Ứng dụng Terminal có sẵn. Dùng chung lệnh với Git Bash |
+| **PlatformIO CLI** | VS Code → biểu tượng PlatformIO → *Quick Access* → *Miscellaneous* → **PlatformIO Core CLI** |
+
+Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác file (sao chép, tìm kiếm) là khác nhau, nên README ghi cả hai phiên bản.
+
+---
+
 ## Cách chạy
 
 ### Mô phỏng trên Wokwi
 - Link dự án: _[điền link Wokwi]_
-- Hoặc chạy cục bộ: cài extension **Wokwi for VS Code**, build firmware bằng PlatformIO, rồi mở `wokwi/diagram.json`.
+- Hoặc chạy cục bộ: build firmware bằng PlatformIO, mở `wokwi/diagram.json` trong VS Code, rồi `Ctrl+Shift+P` → **Wokwi: Start Simulator**.
 
 ### Firmware
-1. Cài [PlatformIO](https://platformio.org/).
-2. Sao chép `firmware/src/secrets.example.h` thành `firmware/src/secrets.h` và điền Wi-Fi + thông tin broker. File này đã được `.gitignore` chặn.
-3. Build và nạp:
-   ```bash
-   cd firmware
-   pio run -t upload
-   pio device monitor
+1. Cài **VS Code + PlatformIO IDE** (xem [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)).
+2. Trong VS Code: **File → Open Folder** → chọn thư mục `firmware/`. PlatformIO sẽ tự tải thư viện ở lần mở đầu tiên.
+3. Tạo file bí mật từ file mẫu, rồi mở `secrets.h` để điền Wi-Fi + thông tin broker. File này đã được `.gitignore` chặn, **không commit**.
+
+   **PowerShell**, chạy ở thư mục gốc repo:
+   ```powershell
+   Copy-Item firmware\src\secrets.example.h firmware\src\secrets.h
    ```
+   **Git Bash / Terminal**, chạy ở thư mục gốc repo:
+   ```bash
+   cp firmware/src/secrets.example.h firmware/src/secrets.h
+   ```
+4. Build, nạp và mở Serial Monitor. Cách dễ nhất là dùng các nút ✓ (Build), → (Upload), 🔌 (Monitor) ở thanh trạng thái dưới cùng VS Code. Hoặc dùng lệnh:
+
+   **PlatformIO CLI**, chạy trong thư mục `firmware/`:
+   ```bash
+   pio run                 # build
+   pio run -t upload       # nạp xuống ESP32 (cắm cáp USB)
+   pio device monitor      # xem Serial, thoát bằng Ctrl+C
+   ```
+   > Lệnh `pio` chỉ có trong **PlatformIO Core CLI**. Chạy ở PowerShell thường sẽ báo *"pio is not recognized"*.
 
 ### Dashboard
 _[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
@@ -165,26 +207,43 @@ _[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
 
 ### Thiết lập lần đầu (mỗi thành viên làm một lần)
 
+0. **Cài Git** nếu máy chưa có (xem [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)). Kiểm tra bằng lệnh sau. Nếu báo *"git is not recognized"* thì Git chưa được cài, hoặc cần mở lại terminal.
+
+   **PowerShell / Git Bash / Terminal:**
+   ```bash
+   git --version
+   ```
 1. **Đặt tên và email cho Git.** Email phải **trùng với email đã xác minh trên tài khoản GitHub** (GitHub → Settings → Emails). Sai email thì commit không được tính cho bạn.
-   ```powershell
+
+   **PowerShell / Git Bash / Terminal:**
+   ```bash
    git config --global user.name "Họ Tên Thật"
    git config --global user.email "email-dang-ky-GitHub@..."
+   ```
+   Kiểm tra lại:
+
+   **PowerShell:**
+   ```powershell
    git config --global --list | Select-String "user\."
    ```
+   **Git Bash / Terminal:**
+   ```bash
+   git config --global --list | grep user.
+   ```
 2. **Chấp nhận lời mời vào repo** qua email hoặc tại [github.com/notifications](https://github.com/notifications).
-3. **Clone repo về máy:**
-   ```powershell
+3. **Clone repo về máy.** Chạy ở thư mục bạn muốn đặt project, ví dụ `C:\Users\<tên>\`. Lần đầu push/clone, Git sẽ mở cửa sổ đăng nhập GitHub qua trình duyệt, cứ đăng nhập bình thường.
+
+   **PowerShell / Git Bash / Terminal:**
+   ```bash
    git clone https://github.com/Duytrg7/ce339-N07-pet-feeder.git
    cd ce339-N07-pet-feeder
    ```
-4. **Tạo file bí mật:** sao chép `firmware/src/secrets.example.h` thành `firmware/src/secrets.h` rồi điền thông tin. **Không commit file `secrets.h`.**
-   ```powershell
-   Copy-Item firmware\src\secrets.example.h firmware\src\secrets.h
-   ```
+4. **Tạo file bí mật** `secrets.h` từ file mẫu: xem bước 3 ở mục [Firmware](#firmware).
 
 ### Mỗi lần làm một việc mới
 
-```powershell
+**PowerShell / Git Bash / Terminal**, chạy ở thư mục gốc repo:
+```bash
 git checkout main
 git pull                                  # lấy code mới nhất
 git checkout -b feat/ten-viec             # ví dụ: feat/mqtt-service
@@ -202,7 +261,7 @@ Sau đó lên GitHub mở **Pull Request** vào `main`. Cần một thành viên
 - **Không push thẳng `main`.** Đặt tên branch theo việc: `feat/...` cho tính năng mới, `fix/...` cho sửa lỗi, `docs/...` cho tài liệu.
 - **Commit nhỏ, thường xuyên, mô tả rõ việc đã làm.** Lịch sử commit là căn cứ đánh giá đóng góp từng người.
 - **Code có dùng AI** thì ghi vào mục [Sử dụng AI](#sử-dụng-ai) và `docs/ai-log.md`.
-- **Kiểm tra đóng góp:** `git shortlog -sne --all`. Mỗi người chỉ được có **một dòng**. Một người hiện 2 dòng nghĩa là đã commit bằng tên hoặc email khác, cần đặt lại theo bước 1.
+- **Kiểm tra đóng góp:** chạy `git shortlog -sne --all` ở thư mục gốc repo (PowerShell / Git Bash / Terminal đều được). Mỗi người chỉ được có **một dòng**. Một người hiện 2 dòng nghĩa là đã commit bằng tên hoặc email khác, cần đặt lại theo bước 1.
 
 ---
 
