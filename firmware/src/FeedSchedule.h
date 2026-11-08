@@ -47,6 +47,10 @@ public:
     */
     bool isTimeToFeed(uint8_t index, int h, int m);
 
+    /* Đọc lịch hiện tại (-1 nếu chưa đặt) — dùng để publish state */
+    int getHour(uint8_t index) const { return index < MAX_FEEDS ? feeds[index].hour : -1; }
+    int getMinute(uint8_t index) const { return index < MAX_FEEDS ? feeds[index].minute : -1; }
+
     /* Reset trạng thái khi sang ngày mới */
     void resetDaily(int currentDay);
 

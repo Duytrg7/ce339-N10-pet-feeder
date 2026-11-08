@@ -10,7 +10,7 @@ Hệ thống trên **ESP32** cho thú cưng ăn theo lịch, xả đúng số gr
 
 ## Nguồn gốc
 
-Dự án phát triển tiếp từ đồ án đã có sẵn: Máy cho thú cưng ăn tự động (ESP32 + Firebase). Các module tái sử dụng: `Feeder`, `WeightSensor`, `FeedSchedule`, `BuzzerService`, `TimeService`, giao diện web.
+Dự án phát triển tiếp từ đồ án cá nhân [Smart Pet Feeding System](https://github.com/Duytrg7/Smart-Pet-Feeding-System) (ESP32 + Firebase). Các module tái sử dụng: `Feeder`, `WeightSensor`, `FeedSchedule`, `BuzzerService`, `TimeService`, giao diện web.
 
 Phần làm mới trong môn CE339:
 
@@ -34,6 +34,8 @@ Phần làm mới trong môn CE339:
 ---
 
 ## Sơ đồ khối
+
+> Thiết kế chi tiết (bảng nối dây, payload từng topic, luồng giám sát / điều khiển, bảng chỉ tiêu): [`docs/design.md`](docs/design.md)
 
 ```mermaid
 flowchart LR
@@ -69,9 +71,11 @@ flowchart LR
 | Servo | `wokwi-servo` | Cửa xả thức ăn |
 | Nút nhấn | `wokwi-pushbutton` | Cho ăn tại chỗ |
 | Buzzer | `wokwi-buzzer` | Báo giờ ăn / cảnh báo |
-| LED | `wokwi-led` | Trạng thái online, cảnh báo |
+| LED + điện trở 220 Ω | `wokwi-led`, `wokwi-resistor` | Sáng khi đã kết nối MQTT |
 
-> Trên Wokwi, khối lượng load cell được chỉnh bằng thanh trượt và không tự giảm khi servo mở. Firmware có chế độ `SIM_MODE` để giả lập hộp chứa giảm, khay tăng khi xả và khay giảm dần khi thú ăn. Bản phần cứng thật dùng thêm RTC DS1302 (Wokwi không có linh kiện này).
+Sơ đồ nối dây: [`firmware/diagram.json`](firmware/diagram.json).
+
+> Trên Wokwi, khối lượng load cell được chỉnh bằng thanh trượt và không tự giảm khi servo mở. Chế độ giả lập khối lượng (hộp chứa giảm, khay tăng khi xả) sẽ thêm ở Mốc 2. Bản phần cứng thật dùng thêm RTC DS1302 (Wokwi không có linh kiện này).
 
 ---
 
@@ -81,10 +85,10 @@ Tiền tố bắt buộc: `ce339/N07/`
 
 | Topic | Hướng | Retained | Nội dung |
 |---|---|---|---|
-| `ce339/N07/feeder/01/telemetry` | ESP → | – | `{"ts":..., "hopper_g":..., "tray_g":...}` mỗi 10 s |
+| `ce339/N07/feeder/01/telemetry` | ESP → | – | `{"ts":..., "hopper_g":..., "tray_g":..., "food":..., "feeding":...}` mỗi 10 s |
 | `ce339/N07/feeder/01/state` | ESP → | ✔ | Trạng thái: đang xả, lịch hiện tại, gram/bữa |
 | `ce339/N07/feeder/01/status` | ESP → | ✔ | `online` / `offline` (LWT) |
-| `ce339/N07/feeder/01/event` | ESP → | – | Nhật ký: `feed`, `meal_consumed`, `low_food`, `anomaly` |
+| `ce339/N07/feeder/01/event` | ESP → | – | Nhật ký: `dispensed`, `meal_consumed`, `food_state` |
 | `ce339/N07/feeder/01/ack` | ESP → | – | Phản hồi lệnh kèm `id` để đo độ trễ |
 | `ce339/N07/feeder/01/cmd` | → ESP | – | `{"id":17, "action":"feed", "grams":20}` |
 | `ce339/N07/feeder/01/config` | → ESP | ✔ | Lịch cho ăn, gram/bữa, ngưỡng cảnh báo (lưu NVS) |
@@ -128,8 +132,8 @@ Số liệu thô lưu trong `data/`.
 
 ```
 ce339-N07-pet-feeder/
-├── firmware/    # Project PlatformIO cho ESP32
-├── wokwi/       # diagram.json, wokwi.toml
+├── firmware/    # Project PlatformIO cho ESP32 + diagram.json, wokwi.toml (mô phỏng VS Code)
+├── wokwi/       # Bản xuất cho wokwi.com (link nộp bài)
 ├── dashboard/   # Web MQTT qua WebSocket hoặc flow Node-RED
 ├── backend/     # Backend TH4 + SQLite
 ├── ai/          # Script/notebook z-score, dữ liệu kiểm thử
@@ -148,7 +152,7 @@ ce339-N07-pet-feeder/
 | **Git** | Quản lý mã nguồn (bắt buộc) | Windows: [git-scm.com/download/win](https://git-scm.com/download/win) · macOS: `xcode-select --install` · Ubuntu: `sudo apt install git` | `git --version` |
 | **VS Code** | Viết code | [code.visualstudio.com](https://code.visualstudio.com/) | `code --version` |
 | **PlatformIO IDE** (extension VS Code) | Build, nạp firmware ESP32 | Trong VS Code: Extensions (`Ctrl+Shift+X`) → tìm *PlatformIO IDE* → Install | Biểu tượng PlatformIO (đầu kiến) xuất hiện ở thanh bên trái |
-| **Wokwi** | Mô phỏng cục bộ | Truy cập qua browser | Không có |
+| **Wokwi for VS Code** (tuỳ chọn) | Mô phỏng cục bộ | Extensions → tìm *Wokwi Simulator* → Install (cần license miễn phí) | Lệnh `Wokwi: Start Simulator` có trong `Ctrl+Shift+P` |
 | **Python 3.10+** | Backend TH4, script AI | [python.org/downloads](https://www.python.org/downloads/) (Windows: tick *Add python.exe to PATH*) | `python --version` |
 
 > Khi cài Git trên Windows, giữ các lựa chọn mặc định. Bộ cài kèm sẵn **Git Bash**. Cài xong phải **đóng và mở lại** PowerShell / VS Code thì lệnh `git` mới nhận.
@@ -170,9 +174,23 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
 
 ## Cách chạy
 
-### Mô phỏng trên Wokwi
-- Link dự án: [_[link Wokwi]_](https://wokwi.com/projects/479270049281467393) 
-- Hoặc chạy cục bộ: build firmware bằng PlatformIO, mở `wokwi/diagram.json` trong VS Code, rồi `Ctrl+Shift+P` → **Wokwi: Start Simulator**.
+### Mô phỏng trên Wokwi (VS Code)
+`platformio.ini` có 2 môi trường build:
+- `esp32doit-devkit-v1`: phần cứng thật (mặc định).
+- `wokwi`: bản mô phỏng (cờ `WOKWI_SIM`). Tự dùng Wi-Fi `Wokwi-GUEST`, bỏ RTC, dùng hệ số cân của Wokwi.
+
+1. Cài extension **Wokwi Simulator**. Lần đầu: `Ctrl+Shift+P` → **Wokwi: Request a New License** (miễn phí).
+2. Build bản mô phỏng.
+
+   **PlatformIO CLI**, chạy trong thư mục `firmware/`:
+   ```bash
+   pio run -e wokwi
+   ```
+   Hoặc trong VS Code: thanh trạng thái dưới cùng → chọn môi trường `env:wokwi` → bấm ✓.
+3. `Ctrl+Shift+P` → **Wokwi: Start Simulator**. Extension đọc `firmware/wokwi.toml` và `firmware/diagram.json`.
+4. Bấm vào load cell để kéo thanh trượt khối lượng. Bấm nút **FEED** để cho ăn.
+
+Link dự án trên wokwi.com (để nộp): _[điền link Wokwi]_
 
 ### Firmware
 1. Cài **VS Code + PlatformIO IDE** (xem [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)).
@@ -191,11 +209,17 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
 
    **PlatformIO CLI**, chạy trong thư mục `firmware/`:
    ```bash
-   pio run                 # build
-   pio run -t upload       # nạp xuống ESP32 (cắm cáp USB)
-   pio device monitor      # xem Serial, thoát bằng Ctrl+C
+   pio run -e esp32doit-devkit-v1             # build bản phần cứng thật
+   pio run -e esp32doit-devkit-v1 -t upload   # nạp xuống ESP32 (cắm cáp USB)
+   pio device monitor                         # xem Serial, thoát bằng Ctrl+C
    ```
    > Lệnh `pio` chỉ có trong **PlatformIO Core CLI**. Chạy ở PowerShell thường sẽ báo *"pio is not recognized"*.
+
+### Kiểm tra MQTT (chưa có dashboard)
+Dùng [MQTTX](https://mqttx.app/) hoặc [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/):
+- Kết nối `broker.hivemq.com`, rồi subscribe `ce339/N07/feeder/01/#`.
+- Sau khoảng 10 s phải thấy `telemetry`, ngoài ra có `status` = `online` và `state`.
+- Gửi lệnh thử: publish vào `ce339/N07/feeder/01/cmd` nội dung `{"id":1,"action":"feed","grams":20}`, sau đó phải thấy các bản tin `ack`.
 
 ### Dashboard
 _[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
@@ -270,7 +294,11 @@ Theo quy định **vùng XANH** của môn học:
 
 | Phần | Công cụ AI | Mức độ | Người kiểm tra |
 |---|---|---|---|
-| _[ví dụ: khung `MqttService`]_ | _[tên công cụ]_ | _[sinh toàn bộ / gợi ý / sửa lỗi]_ | _[tên SV]_ |
+| `firmware/src/MqttService.h/.cpp` | Claude (Anthropic) | Sinh toàn bộ | _[tên SV]_ |
+| `firmware/src/main.cpp`: chuyển Firebase → MQTT, chống dội nút, LED trạng thái | Claude (Anthropic) | Sửa từ code cũ của nhóm | _[tên SV]_ |
+| `firmware/src/TimeService.*`, `FeedSchedule.h`: ưu tiên NTP, bản Wokwi, getter lịch | Claude (Anthropic) | Sửa từ code cũ của nhóm | _[tên SV]_ |
+| `firmware/diagram.json`, `wokwi.toml`, `platformio.ini` | Claude (Anthropic) | Sinh toàn bộ | _[tên SV]_ |
+| `README.md`, `docs/design.md` | Claude (Anthropic) | Sinh bản nháp, nhóm chỉnh sửa | _[tên SV]_ |
 
 Nhật ký AI chi tiết: [`docs/ai-log.md`](docs/ai-log.md)
 

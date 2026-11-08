@@ -25,6 +25,9 @@ TimeService::TimeService(int dat, int clk, int rst)
 */
 void TimeService::begin()
 {
+#ifdef WOKWI_SIM
+    return; // Wokwi không có DS1302
+#endif
     rtc.Begin();
     rtc.SetIsWriteProtected(false);
     if (!rtc.GetIsRunning())
@@ -54,7 +57,8 @@ void TimeService::syncFromInternet()
         return;
 
     struct tm timeinfo;
-    if (!getLocalTime(&timeinfo))
+    // timeout 10 ms: mặc định getLocalTime() chờ tới 5 s, làm treo loop() khi chưa có NTP
+    if (!getLocalTime(&timeinfo, 10))
     {
         return; // chưa có giờ Internet
     }
@@ -65,6 +69,7 @@ void TimeService::syncFromInternet()
         return;
     }
 
+#ifndef WOKWI_SIM
     rtc.SetDateTime(RtcDateTime(
         timeinfo.tm_year + 1900,
         timeinfo.tm_mon + 1,
@@ -72,6 +77,7 @@ void TimeService::syncFromInternet()
         timeinfo.tm_hour,
         timeinfo.tm_min,
         timeinfo.tm_sec));
+#endif
 
     synced = true;
 }
@@ -80,7 +86,34 @@ void TimeService::syncFromInternet()
    Lấy thời gian hiện tại từ RTC DS1302
    Dùng cho các module khác (FeedSchedule, debug, ...)
 */
+static bool readNtpTime(struct tm &t)
+{
+    return getLocalTime(&t, 0) && (t.tm_year + 1900 >= 2024);
+}
+
 RtcDateTime TimeService::now()
 {
+    struct tm t;
+    if (readNtpTime(t))
+    {
+        return RtcDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
+                           t.tm_hour, t.tm_min, t.tm_sec);
+    }
+#ifdef WOKWI_SIM
+    return RtcDateTime(2000, 1, 1, 0, 0, 0); // chưa có NTP; isValid() = false
+#else
     return rtc.GetDateTime();
+#endif
+}
+
+bool TimeService::isValid()
+{
+    struct tm t;
+    if (readNtpTime(t))
+        return true;
+#ifdef WOKWI_SIM
+    return false;
+#else
+    return rtc.GetDateTime().Year() >= 2024;
+#endif
 }

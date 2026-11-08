@@ -1,0 +1,6 @@
+# Cấu hình cho extension "Wokwi Simulator" trong VS Code.
+# Build môi trường wokwi trước:  pio run -e wokwi
+[wokwi]
+version = 1
+firmware = '.pio/build/wokwi/firmware.bin'
+elf = '.pio/build/wokwi/firmware.elf'

@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "author": "CE339 N07",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-hx711",
+      "id": "hopper",
+      "top": -134.2,
+      "left": 194.6,
+      "attrs": { "type": "5kg" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "tray",
+      "top": 41.8,
+      "left": 194.6,
+      "attrs": { "type": "5kg" }
+    },
+    { "type": "wokwi-servo", "id": "servo", "top": -144.8, "left": -230.4, "attrs": {} },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn",
+      "top": 236.6,
+      "left": 172.8,
+      "attrs": { "color": "green", "label": "FEED" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buzzer",
+      "top": 182.4,
+      "left": -171,
+      "attrs": { "volume": "0.2" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 128.75,
+      "left": 172.8,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "top": 92.4,
+      "left": 272.6,
+      "attrs": { "color": "blue", "label": "MQTT" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "hopper:VCC", "esp:3V3", "red", [] ],
+    [ "hopper:GND", "esp:GND.2", "black", [] ],
+    [ "hopper:DT", "esp:25", "green", [] ],
+    [ "hopper:SCK", "esp:33", "violet", [] ],
+
+    [ "tray:VCC", "esp:3V3", "red", [] ],
+    [ "tray:GND", "esp:GND.2", "black", [] ],
+    [ "tray:DT", "esp:23", "green", [] ],
+    [ "tray:SCK", "esp:22", "violet", [] ],
+
+    [ "servo:PWM", "esp:32", "orange", [] ],
+    [ "servo:V+", "esp:5V", "red", [] ],
+    [ "servo:GND", "esp:GND.1", "black", [] ],
+
+    [ "btn:1.l", "esp:18", "blue", [] ],
+    [ "btn:2.l", "esp:GND.3", "black", [] ],
+
+    [ "buzzer:2", "esp:17", "gold", [] ],
+    [ "buzzer:1", "esp:GND.1", "black", [] ],
+
+    [ "esp:4", "r1:1", "cyan", [] ],
+    [ "r1:2", "led:A", "cyan", [] ],
+    [ "led:C", "esp:GND.3", "black", [] ]
+  ],
+  "dependencies": {}
+}
