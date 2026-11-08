@@ -8,6 +8,7 @@
 #include "Feeder.h"
 #include "WeightSensor.h"
 #include "FirebaseService.h"
+#include "secrets.h"
 #include "BuzzerService.h"
 
 /* ── Pin definitions ── */
