@@ -104,6 +104,7 @@ const unsigned long WIFI_CONNECT_TIMEOUT = 15000; // 15 s
 const unsigned long WIFI_RETRY_INTERVAL = 30000;  // 30 s
 unsigned long lastWiFiRetry = 0;
 bool ntpConfigured = false;
+bool netSimOff = false; // true khi gõ lệnh "net_off" để giả lập mất mạng
 
 /* ── Trạng thái bữa ăn hiện tại ── */
 float trayBeforeMeal = 0;
@@ -220,14 +221,19 @@ void startOnlineServices()
   }
 }
 
-void connectWiFiWithTimeout()
+void beginWiFi()
 {
-  WiFi.mode(WIFI_STA);
 #ifdef WOKWI_SIM
   WiFi.begin(ssid, pass, 6); // kênh 6 giúp Wokwi kết nối nhanh hơn
 #else
   WiFi.begin(ssid, pass);
 #endif
+}
+
+void connectWiFiWithTimeout()
+{
+  WiFi.mode(WIFI_STA);
+  beginWiFi();
 
   Serial.print("[WIFI] Connecting");
   unsigned long start = millis();
@@ -274,6 +280,25 @@ void handleSerialCommand()
     hopperSensor.tare(20);
     traySensor.tare(20);
   }
+  else if (cmd == "net_off")
+  {
+    // Giả lập mất mạng để thử gửi bù (Wokwi không tắt được Wi-Fi từ bên ngoài)
+    netSimOff = true;
+    WiFi.disconnect();
+    Serial.println("[NET] Giả lập MẤT MẠNG. Gõ net_on để kết nối lại");
+  }
+  else if (cmd == "net_on")
+  {
+    netSimOff = false;
+    lastWiFiRetry = millis();
+    beginWiFi();
+    Serial.println("[NET] Kết nối lại Wi-Fi...");
+  }
+  else if (cmd == "queue")
+  {
+    Serial.printf("[QUEUE] Đang chờ: %u | Đã bỏ: %lu\n",
+                  mqtt.queuedCount(), (unsigned long)mqtt.droppedCount());
+  }
   else if (cmd == "raw")
   {
     Serial.print("[RAW] Hopper: ");
@@ -284,7 +309,7 @@ void handleSerialCommand()
   else
   {
     Serial.println("[CMD] Unknown command");
-    Serial.println("Available: tare_hopper, tare_tray, tare_all, raw");
+    Serial.println("Available: tare_hopper, tare_tray, tare_all, raw, net_off, net_on, queue");
   }
 }
 
@@ -410,12 +435,12 @@ void loop()
   // ── Wi-Fi + MQTT ──
   if (WiFi.status() != WL_CONNECTED)
   {
-    if (millis() - lastWiFiRetry >= WIFI_RETRY_INTERVAL)
+    if (!netSimOff && millis() - lastWiFiRetry >= WIFI_RETRY_INTERVAL)
     {
       lastWiFiRetry = millis();
       Serial.println("[WIFI] Retry connection...");
       WiFi.disconnect();
-      WiFi.begin(ssid, pass);
+      beginWiFi();
     }
   }
   else
@@ -596,12 +621,12 @@ void loop()
     if (millis() - lastTelemetry >= TELEMETRY_INTERVAL)
       lastTelemetry = millis(); // bị trễ quá 1 chu kỳ (vd. vừa reconnect) → đặt lại
 
-    if (mqtt.connected())
-    {
-      bool ok = mqtt.publishTelemetry(lastHopperW, lastTrayW,
-                                      foodStateStr(lastFoodState), feeder.isFeeding());
+    // Luôn tạo telemetry: mất kết nối thì MqttService tự xếp hàng để gửi bù
+    bool online = mqtt.connected();
+    bool ok = mqtt.publishTelemetry(lastHopperW, lastTrayW,
+                                    foodStateStr(lastFoodState), feeder.isFeeding());
+    if (online)
       Serial.printf("[MQTT] telemetry %s\n", ok ? "sent" : "FAILED");
-    }
   }
 
   // ── Nút bấm vật lý (chống dội 50 ms) ──

@@ -5,7 +5,8 @@ MqttService *MqttService::instance = nullptr;
 
 MqttService::MqttService()
     : client(net), host(nullptr), port(1883), user(nullptr), pass(nullptr),
-      lastReconnectTry(0), cmdPending(false), cfgPending(false), connectedCb(nullptr)
+      lastReconnectTry(0), cmdPending(false), cfgPending(false), connectedCb(nullptr),
+      qHead(0), qCount(0), qDropped(0), qFlushed(0)
 {
     base[0] = '\0';
     pendingCmd = {0, 0.0f};
@@ -47,7 +48,9 @@ void MqttService::begin(const char *h, uint16_t p,
 
 bool MqttService::connected()
 {
-    return client.connected();
+    // Khi Wi-Fi rớt, client.connected() có thể vẫn báo true một lúc (socket chưa
+    // kịp phát hiện) → kiểm tra cả Wi-Fi để không gửi vào một kết nối đã chết.
+    return WiFi.status() == WL_CONNECTED && client.connected();
 }
 
 bool MqttService::reconnect()
@@ -78,7 +81,16 @@ bool MqttService::reconnect()
 void MqttService::loop()
 {
     if (WiFi.status() != WL_CONNECTED)
+    {
+        // Wi-Fi rớt: đóng socket cũ ngay (không gửi DISCONNECT, để broker vẫn
+        // phát LWT "offline"); lúc có Wi-Fi lại sẽ kết nối MQTT mới từ đầu.
+        if (net.connected())
+        {
+            net.stop();
+            Serial.println("[MQTT] Wi-Fi lost → offline, telemetry/event sẽ được xếp hàng");
+        }
         return;
+    }
 
     if (!client.connected())
     {
@@ -92,14 +104,84 @@ void MqttService::loop()
     }
 
     client.loop();
+    flushQueue();
+}
+
+/* ─────────────── Hàng đợi gửi bù ─────────────── */
+
+const char *MqttService::queueTopicName(uint8_t topic)
+{
+    return topic == Q_EVENT ? tEvent : tTelemetry;
+}
+
+void MqttService::enqueue(QueueTopic topic, const char *payload, size_t len)
+{
+    if (len >= QUEUE_MSG_MAX)
+    {
+        Serial.printf("[QUEUE] Payload %u byte quá lớn, bỏ qua\n", (unsigned)len);
+        qDropped++;
+        return;
+    }
+
+    if (qCount == QUEUE_CAPACITY)
+    {
+        // Đầy → bỏ bản tin CŨ NHẤT để giữ dữ liệu mới nhất
+        qHead = (qHead + 1) % QUEUE_CAPACITY;
+        qCount--;
+        qDropped++;
+    }
+
+    uint16_t tail = (qHead + qCount) % QUEUE_CAPACITY;
+    queue[tail].topic = topic;
+    queue[tail].len = (uint16_t)len;
+    memcpy(queue[tail].payload, payload, len);
+    qCount++;
+
+    Serial.printf("[QUEUE] +1 %s | đang chờ %u, đã bỏ %lu\n",
+                  topic == Q_EVENT ? "event" : "telemetry",
+                  qCount, (unsigned long)qDropped);
+}
+
+void MqttService::flushQueue()
+{
+    if (qCount == 0 || !connected())
+        return;
+
+    // Gửi từng ít một để không chặn loop() và không dồn broker
+    for (uint8_t i = 0; i < FLUSH_PER_LOOP && qCount > 0; i++)
+    {
+        QueuedMsg &m = queue[qHead];
+        if (!client.publish(queueTopicName(m.topic), (const uint8_t *)m.payload, m.len, false))
+            return; // gửi lỗi → giữ lại, thử ở vòng sau
+
+        qHead = (qHead + 1) % QUEUE_CAPACITY;
+        qCount--;
+        qFlushed++;
+    }
+
+    if (qCount == 0)
+    {
+        Serial.printf("[QUEUE] Đã gửi bù xong %lu bản tin (tổng bị bỏ: %lu)\n",
+                      (unsigned long)qFlushed, (unsigned long)qDropped);
+        qFlushed = 0;
+    }
 }
 
 /* ─────────────── Publish ─────────────── */
 
-bool MqttService::publishJson(const char *topic, JsonDocument &doc, bool retained)
+bool MqttService::publishJson(const char *topic, JsonDocument &doc, bool retained,
+                              bool queueable, QueueTopic qTopic)
 {
-    if (!client.connected())
-        return false;
+    bool online = connected();
+
+    if (!online && !queueable)
+        return false; // ack/state: mất kết nối thì bỏ
+
+    // Xếp hàng khi: đang mất kết nối, HOẶC còn bản tin cũ chưa gửi bù
+    // (để bản tin mới không chen lên trước bản tin cũ)
+    bool toQueue = queueable && (!online || qCount > 0);
+    if (toQueue && !online)
+        doc["queued"] = true; // đánh dấu dữ liệu được gửi muộn
 
     char buf[512];
     size_t n = serializeJson(doc, buf, sizeof(buf));
@@ -108,7 +190,23 @@ bool MqttService::publishJson(const char *topic, JsonDocument &doc, bool retaine
         Serial.printf("[MQTT] Payload too large for %s\n", topic);
         return false;
     }
-    return client.publish(topic, (const uint8_t *)buf, n, retained);
+
+    if (toQueue)
+    {
+        enqueue(qTopic, buf, n);
+        return true; // đã nhận, sẽ gửi sau
+    }
+
+    if (client.publish(topic, (const uint8_t *)buf, n, retained))
+        return true;
+
+    // Gửi trực tiếp thất bại (kết nối vừa đứt) → vẫn giữ lại để gửi bù
+    if (queueable)
+    {
+        enqueue(qTopic, buf, n);
+        return true;
+    }
+    return false;
 }
 
 static void addTimestamp(JsonDocument &doc)
@@ -127,7 +225,7 @@ bool MqttService::publishTelemetry(float hopperG, float trayG, const char *foodS
     doc["food"] = foodState;
     doc["feeding"] = feeding;
     doc["rssi"] = WiFi.RSSI();
-    return publishJson(tTelemetry, doc);
+    return publishJson(tTelemetry, doc, false, true, Q_TELEMETRY);
 }
 
 bool MqttService::publishState(const FeederState &s)
@@ -153,7 +251,8 @@ bool MqttService::publishAck(uint32_t id, const char *status)
     doc["status"] = status;
     doc["uptime_ms"] = millis();
     bool ok = publishJson(tAck, doc);
-    Serial.printf("[MQTT] ack id=%lu status=%s\n", (unsigned long)id, status);
+    Serial.printf("[MQTT] ack id=%lu status=%s%s\n", (unsigned long)id, status,
+                  ok ? "" : " (KHÔNG gửi được: mất kết nối)");
     return ok;
 }
 
@@ -170,7 +269,7 @@ bool MqttService::publishDispensed(const char *mealId, float targetG, float actu
     doc["target_g"] = serialized(String(targetG, 1));
     doc["actual_g"] = serialized(String(actualG, 1));
     doc["trayBefore_g"] = serialized(String(trayBefore, 1));
-    return publishJson(tEvent, doc);
+    return publishJson(tEvent, doc, false, true, Q_EVENT);
 }
 
 bool MqttService::publishMealConsumed(const char *mealId, float consumed, float trayAfter, int h, int m)
@@ -184,7 +283,7 @@ bool MqttService::publishMealConsumed(const char *mealId, float consumed, float 
     doc["time"] = hm;
     doc["consumed_g"] = serialized(String(consumed, 1));
     doc["trayAfter_g"] = serialized(String(trayAfter, 1));
-    return publishJson(tEvent, doc);
+    return publishJson(tEvent, doc, false, true, Q_EVENT);
 }
 
 bool MqttService::publishFoodState(const char *where, const char *state)
@@ -194,7 +293,7 @@ bool MqttService::publishFoodState(const char *where, const char *state)
     doc["type"] = "food_state";
     doc["where"] = where;
     doc["state"] = state;
-    return publishJson(tEvent, doc);
+    return publishJson(tEvent, doc, false, true, Q_EVENT);
 }
 
 /* ─────────────── Nhận lệnh / cấu hình ─────────────── */
