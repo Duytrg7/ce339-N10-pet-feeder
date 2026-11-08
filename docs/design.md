@@ -1,4 +1,4 @@
-# Thiết kế hệ thống – Máy cho thú cưng ăn tự động (CE339 – N07)
+# Thiết kế hệ thống – Máy cho thú cưng ăn tự động (CE339 – N10)
 
 Tài liệu phục vụ **Mốc 1**: sơ đồ khối, sơ đồ nối dây Wokwi, cây topic MQTT, luồng giám sát / điều khiển và bảng chỉ tiêu.
 
@@ -77,10 +77,10 @@ File: [`firmware/diagram.json`](../firmware/diagram.json) — mở bằng extens
 
 ## 3. Cây topic MQTT
 
-Tiền tố bắt buộc: **`ce339/N07/feeder/01/`**
+Tiền tố bắt buộc: **`ce339/N10/feeder/01/`**
 
 ```
-ce339/N07/feeder/01/
+ce339/N10/feeder/01/
 ├── telemetry   ESP → broker   10 s/lần          QoS 0
 ├── state       ESP → broker   khi thay đổi      QoS 0  retained
 ├── status      ESP → broker   online / LWT      QoS 1  retained

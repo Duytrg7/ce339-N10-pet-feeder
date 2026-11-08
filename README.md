@@ -1,4 +1,4 @@
-# Máy Cho Thú Cưng Ăn Tự Động – CE339 Nhóm N07
+# Máy Cho Thú Cưng Ăn Tự Động – CE339 Nhóm N10
 
 > Bài tập lớn môn **CE339 – Công nghệ IoT và ứng dụng**, HK1 2026–2027, Trường ĐH Công nghệ Thông tin – ĐHQG TP.HCM.
 > GV hướng dẫn: ThS. Nguyễn Duy Xuân Bách.
@@ -81,17 +81,17 @@ Sơ đồ nối dây: [`firmware/diagram.json`](firmware/diagram.json).
 
 ## Cây topic MQTT
 
-Tiền tố bắt buộc: `ce339/N07/`
+Tiền tố bắt buộc: `ce339/N10/`
 
 | Topic | Hướng | Retained | Nội dung |
 |---|---|---|---|
-| `ce339/N07/feeder/01/telemetry` | ESP → | – | `{"ts":..., "hopper_g":..., "tray_g":..., "food":..., "feeding":...}` mỗi 10 s |
-| `ce339/N07/feeder/01/state` | ESP → | ✔ | Trạng thái: đang xả, lịch hiện tại, gram/bữa |
-| `ce339/N07/feeder/01/status` | ESP → | ✔ | `online` / `offline` (LWT) |
-| `ce339/N07/feeder/01/event` | ESP → | – | Nhật ký: `dispensed`, `meal_consumed`, `food_state` |
-| `ce339/N07/feeder/01/ack` | ESP → | – | Phản hồi lệnh kèm `id` để đo độ trễ |
-| `ce339/N07/feeder/01/cmd` | → ESP | – | `{"id":17, "action":"feed", "grams":20}` |
-| `ce339/N07/feeder/01/config` | → ESP | ✔ | Lịch cho ăn, gram/bữa, ngưỡng cảnh báo (lưu NVS) |
+| `ce339/N10/feeder/01/telemetry` | ESP → | – | `{"ts":..., "hopper_g":..., "tray_g":..., "food":..., "feeding":...}` mỗi 10 s |
+| `ce339/N10/feeder/01/state` | ESP → | ✔ | Trạng thái: đang xả, lịch hiện tại, gram/bữa |
+| `ce339/N10/feeder/01/status` | ESP → | ✔ | `online` / `offline` (LWT) |
+| `ce339/N10/feeder/01/event` | ESP → | – | Nhật ký: `dispensed`, `meal_consumed`, `food_state` |
+| `ce339/N10/feeder/01/ack` | ESP → | – | Phản hồi lệnh kèm `id` để đo độ trễ |
+| `ce339/N10/feeder/01/cmd` | → ESP | – | `{"id":17, "action":"feed", "grams":20}` |
+| `ce339/N10/feeder/01/config` | → ESP | ✔ | Lịch cho ăn, gram/bữa, ngưỡng cảnh báo (lưu NVS) |
 
 ---
 
@@ -131,7 +131,7 @@ Số liệu thô lưu trong `data/`.
 ## Cấu trúc thư mục
 
 ```
-ce339-N07-pet-feeder/
+ce339-N10-pet-feeder/
 ├── firmware/    # Project PlatformIO cho ESP32 + diagram.json, wokwi.toml (mô phỏng VS Code)
 ├── wokwi/       # Bản xuất cho wokwi.com (link nộp bài)
 ├── dashboard/   # Web MQTT qua WebSocket hoặc flow Node-RED
@@ -220,9 +220,9 @@ Link dự án: _[điền link Wokwi]_
 
 ### Kiểm tra MQTT (chưa có dashboard)
 Dùng [MQTTX](https://mqttx.app/) hoặc [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/):
-- Kết nối `broker.hivemq.com`, rồi subscribe `ce339/N07/feeder/01/#`.
+- Kết nối `broker.hivemq.com`, rồi subscribe `ce339/N10/feeder/01/#`.
 - Sau khoảng 10 s phải thấy `telemetry`, ngoài ra có `status` = `online` và `state`.
-- Gửi lệnh thử: publish vào `ce339/N07/feeder/01/cmd` nội dung `{"id":1,"action":"feed","grams":20}`, sau đó phải thấy các bản tin `ack`.
+- Gửi lệnh thử: publish vào `ce339/N10/feeder/01/cmd` nội dung `{"id":1,"action":"feed","grams":20}`, sau đó phải thấy các bản tin `ack`.
 
 ### Dashboard
 _[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
@@ -261,8 +261,8 @@ _[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
 
    **PowerShell / Git Bash / Terminal:**
    ```bash
-   git clone https://github.com/Duytrg7/ce339-N07-pet-feeder.git
-   cd ce339-N07-pet-feeder
+   git clone https://github.com/Duytrg7/ce339-N10-pet-feeder.git
+   cd ce339-N10-pet-feeder
    ```
 4. **Tạo file bí mật** `secrets.h` từ file mẫu: xem bước 3 ở mục [Firmware](#firmware).
 
