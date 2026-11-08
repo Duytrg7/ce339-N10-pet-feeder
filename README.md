@@ -10,7 +10,7 @@ Hệ thống trên **ESP32** cho thú cưng ăn theo lịch, xả đúng số gr
 
 ## Nguồn gốc
 
-Dự án phát triển tiếp từ đồ án cá nhân [Smart Pet Feeding System](https://github.com/Duytrg7/Smart-Pet-Feeding-System) (ESP32 + Firebase). Các module tái sử dụng: `Feeder`, `WeightSensor`, `FeedSchedule`, `BuzzerService`, `TimeService`, giao diện web.
+Dự án phát triển tiếp từ đồ án đã có sẵn: Máy cho thú cưng ăn tự động (ESP32 + Firebase). Các module tái sử dụng: `Feeder`, `WeightSensor`, `FeedSchedule`, `BuzzerService`, `TimeService`, giao diện web.
 
 Phần làm mới trong môn CE339:
 
@@ -70,7 +70,6 @@ flowchart LR
 | Nút nhấn | `wokwi-pushbutton` | Cho ăn tại chỗ |
 | Buzzer | `wokwi-buzzer` | Báo giờ ăn / cảnh báo |
 | LED | `wokwi-led` | Trạng thái online, cảnh báo |
-| _(tuỳ chọn)_ OLED SSD1306 | `board-ssd1306` | Hiển thị tại chỗ |
 
 > Trên Wokwi, khối lượng load cell được chỉnh bằng thanh trượt và không tự giảm khi servo mở. Firmware có chế độ `SIM_MODE` để giả lập hộp chứa giảm, khay tăng khi xả và khay giảm dần khi thú ăn. Bản phần cứng thật dùng thêm RTC DS1302 (Wokwi không có linh kiện này).
 
@@ -149,7 +148,7 @@ ce339-N07-pet-feeder/
 | **Git** | Quản lý mã nguồn (bắt buộc) | Windows: [git-scm.com/download/win](https://git-scm.com/download/win) · macOS: `xcode-select --install` · Ubuntu: `sudo apt install git` | `git --version` |
 | **VS Code** | Viết code | [code.visualstudio.com](https://code.visualstudio.com/) | `code --version` |
 | **PlatformIO IDE** (extension VS Code) | Build, nạp firmware ESP32 | Trong VS Code: Extensions (`Ctrl+Shift+X`) → tìm *PlatformIO IDE* → Install | Biểu tượng PlatformIO (đầu kiến) xuất hiện ở thanh bên trái |
-| **Wokwi for VS Code** (tuỳ chọn) | Mô phỏng cục bộ | Extensions → tìm *Wokwi Simulator* → Install (cần license miễn phí) | Lệnh `Wokwi: Start Simulator` có trong `Ctrl+Shift+P` |
+| **Wokwi** | Mô phỏng cục bộ | Truy cập qua browser | Không có |
 | **Python 3.10+** | Backend TH4, script AI | [python.org/downloads](https://www.python.org/downloads/) (Windows: tick *Add python.exe to PATH*) | `python --version` |
 
 > Khi cài Git trên Windows, giữ các lựa chọn mặc định. Bộ cài kèm sẵn **Git Bash**. Cài xong phải **đóng và mở lại** PowerShell / VS Code thì lệnh `git` mới nhận.
@@ -172,7 +171,7 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
 ## Cách chạy
 
 ### Mô phỏng trên Wokwi
-- Link dự án: _[điền link Wokwi]_
+- Link dự án: [_[link Wokwi]_](https://wokwi.com/projects/479270049281467393) 
 - Hoặc chạy cục bộ: build firmware bằng PlatformIO, mở `wokwi/diagram.json` trong VS Code, rồi `Ctrl+Shift+P` → **Wokwi: Start Simulator**.
 
 ### Firmware
