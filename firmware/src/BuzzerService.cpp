@@ -1,4 +1,15 @@
 #include "BuzzerService.h"
+#include <esp_arduino_version.h>
+
+/*
+   Tương thích 2 thế hệ lõi Arduino-ESP32:
+   - 2.x: API theo kênh  (ledcSetup / ledcAttachPin / ledcWrite(channel))
+   - 3.x: API theo chân  (ledcAttachChannel / ledcChangeFrequency / ledcWrite(pin))
+   PlatformIO hiện dùng lõi 2.x; wokwi.com có thể dùng 3.x.
+*/
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+#define LEDC_V3 1
+#endif
 
 BuzzerService::BuzzerService(int pin, int channel, bool activeLow)
     : pin(pin), channel(channel), activeLow(activeLow),
@@ -16,8 +27,12 @@ void BuzzerService::begin()
     pinMode(pin, OUTPUT);
     digitalWrite(pin, activeLow ? HIGH : LOW);
 
+#ifdef LEDC_V3
+    ledcAttachChannel(pin, 1000, 8, channel); // pin, freq mặc định, 8-bit, kênh cố định
+#else
     ledcSetup(channel, 1000, 8); // channel, freq mặc định, 8-bit resolution
     ledcAttachPin(pin, channel);
+#endif
 
     stopTone();
 
@@ -27,8 +42,13 @@ void BuzzerService::begin()
 
 void BuzzerService::startTone(int freq)
 {
+#ifdef LEDC_V3
+    ledcChangeFrequency(pin, freq, 8);
+    ledcWrite(pin, 128); // PWM 50% duty để tạo tiếng bíp
+#else
     ledcSetup(channel, freq, 8);
     ledcWrite(channel, 128); // PWM 50% duty để tạo tiếng bíp
+#endif
     active = true;
 }
 
@@ -36,7 +56,11 @@ void BuzzerService::stopTone()
 {
     // Active-high: duty 0 = tắt
     // Active-low : duty 255 = giữ mức HIGH = tắt
+#ifdef LEDC_V3
+    ledcWrite(pin, activeLow ? 255 : 0);
+#else
     ledcWrite(channel, activeLow ? 255 : 0);
+#endif
     active = false;
 }
 

@@ -190,7 +190,10 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
 3. `Ctrl+Shift+P` → **Wokwi: Start Simulator**. Extension đọc `firmware/wokwi.toml` và `firmware/diagram.json`.
 4. Bấm vào load cell để kéo thanh trượt khối lượng. Bấm nút **FEED** để cho ăn.
 
-Link dự án trên wokwi.com (để nộp): _[điền link Wokwi]_
+### Mô phỏng trên wokwi.com (bản web, link nộp bài)
+Thư mục [`wokwi/`](wokwi/) chứa sẵn đúng bộ file wokwi.com cần: `sketch.ino`, các file `.h/.cpp`, `diagram.json`, `libraries.txt`. Tạo dự án ESP32 mới trên wokwi.com rồi tạo từng file cùng tên, dán nội dung vào. Chi tiết xem [`wokwi/README.md`](wokwi/README.md).
+
+Link dự án: _[điền link Wokwi]_
 
 ### Firmware
 1. Cài **VS Code + PlatformIO IDE** (xem [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)).
