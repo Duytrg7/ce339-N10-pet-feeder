@@ -27,8 +27,8 @@ Phần làm mới trong môn CE339:
 | Vai | Họ và tên | MSSV | Phụ trách |
 |---|---|---|---|
 | SV1 – Firmware | _[điền]_ | _[điền]_ | Đọc 2 load cell + lọc trung vị/EMA, servo xả theo gram, task FreeRTOS, giả lập Wokwi, chống dội nút |
-| SV2 – MQTT | _[điền]_ | _[điền]_ | Cây topic, telemetry JSON, cmd/ack, LWT + retained, config qua topic + NVS, gửi bù khi mất Wi-Fi |
-| SV3 – Dashboard + Backend | _[điền]_ | _[điền]_ | Dashboard MQTT qua WebSocket / Node-RED, lưu lịch sử SQLite (backend TH4), xuất CSV |
+| SV2 – MQTT | Trương Sĩ Duy | 23520396 | Cây topic, telemetry JSON, cmd/ack, LWT + retained, config qua topic + NVS, gửi bù khi mất Wi-Fi |
+| SV3 – Dashboard + Backend | Nguyễn Đào Duy | 23520373 | Dashboard MQTT qua WebSocket / Node-RED, lưu lịch sử SQLite (backend TH4), xuất CSV |
 | SV4 – AI + Đo đạc | _[điền]_ | _[điền]_ | z-score phát hiện bỏ ăn, cảnh báo hết thức ăn có hysteresis, kịch bản kiểm thử, đo chỉ tiêu, báo cáo |
 
 ---
@@ -281,6 +281,6 @@ Nhật ký AI chi tiết: [`docs/ai-log.md`](docs/ai-log.md)
 | Mốc | Thời điểm | Nội dung | Trạng thái |
 |---|---|---|---|
 | Đăng ký | Tuần 2 | Chọn đề, lập nhóm, phân vai | ✔ |
-| Mốc 1 | Tuần 7 | Sơ đồ khối, Wokwi bản đầu, cây topic, bảng chỉ tiêu | ☐ |
+| Mốc 1 | Tuần 7 | Sơ đồ khối, Wokwi bản đầu, cây topic, bảng chỉ tiêu | ✔ |
 | Mốc 2 | Tuần 11 | Cấp Bắt buộc chạy đầu–cuối, số liệu đo | ☐ |
 | Mốc 3 | Tuần 14–15 | AI + Mở rộng, báo cáo, slide, video demo | ☐ |
