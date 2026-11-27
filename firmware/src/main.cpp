@@ -1,3 +1,4 @@
+// SV1 - Firmware: Trinh Minh Duy (23520393) - FreeRTOS tasks & chong doi nut
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Preferences.h>
