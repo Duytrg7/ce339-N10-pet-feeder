@@ -197,8 +197,28 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
    ```
    > Lệnh `pio` chỉ có trong **PlatformIO Core CLI**. Chạy ở PowerShell thường sẽ báo *"pio is not recognized"*.
 
-### Dashboard
-_[cập nhật khi hoàn thành: broker, cổng WebSocket, cách mở]_
+### Backend + Dashboard
+- Broker: `broker.hivemq.com` — ESP32/backend dùng TCP `1883`, dashboard dùng WebSocket `wss://broker.hivemq.com:8884/mqtt` (sửa trong `dashboard/public/config.js`).
+- Payload chi tiết từng topic: [`docs/mqtt-payload.md`](docs/mqtt-payload.md).
+
+**PowerShell / Terminal**, chạy ở thư mục gốc repo:
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+- Dashboard: <http://localhost:8000/> — Swagger API: <http://localhost:8000/docs>
+- Lịch sử lưu trong `backend/petfeeder.db` (bảng `telemetry`, `meals`, `events`, `commands`).
+- Xuất CSV: `http://localhost:8000/export/<telemetry|meals|events|commands>.csv?hours=24`
+- Chỉ tiêu đo (chu kỳ telemetry, độ trễ cmd→ack, sai số xả): `http://localhost:8000/api/stats/kpi?hours=24`
+
+Chưa có ESP32 thì chạy thiết bị giả lập (terminal khác, thư mục gốc repo):
+```bash
+python tools/sim_feeder.py                 # thêm --period 2 --meal-delay 10 để test nhanh
+python tools/latency_test.py --n 20        # đo độ trễ lệnh 20 lần, lưu data/latency_*.csv
+```
 
 ---
 
