@@ -93,8 +93,6 @@ Tiền tố bắt buộc: `ce339/N07/`
 
 ## Phạm vi thực hiện
 
-## Phạm vi thực hiện
-
 ### Bắt buộc
 - [ ] Đọc 2 load cell bằng task FreeRTOS, lọc trung vị/EMA
 - [ ] Gửi telemetry MQTT (JSON) mỗi 10 s
