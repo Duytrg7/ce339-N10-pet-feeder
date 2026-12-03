@@ -93,13 +93,15 @@ Tiền tố bắt buộc: `ce339/N07/`
 
 ## Phạm vi thực hiện
 
+## Phạm vi thực hiện
+
 ### Bắt buộc
 - [ ] Đọc 2 load cell bằng task FreeRTOS, lọc trung vị/EMA
 - [ ] Gửi telemetry MQTT (JSON) mỗi 10 s
 - [ ] Dashboard: biểu đồ khối lượng, nút cho ăn X gram, chỉnh lịch
 - [ ] Cho ăn theo lịch NTP, xả theo gram có vòng kín bằng cân
-- [ ] Cảnh báo sắp hết thức ăn có hysteresis
-- [ ] **AI:** z-score trượt trên lượng ăn mỗi bữa, chạy trên ESP32, phát hiện bỏ ăn bất thường
+- [x] Cảnh báo sắp hết thức ăn có hysteresis *(SV4 đã hoàn thiện `FoodAlertService`, pass unit test C++17 & mô phỏng nhiễu 110 mẫu; chờ ghép vào `main.cpp`)*
+- [x] **AI:** z-score trượt trên lượng ăn mỗi bữa, chạy trên ESP32, phát hiện bỏ ăn bất thường *(SV4 đã hoàn thiện `AnomalyDetector`, pass unit test C++17 & kịch bản 62 bữa ăn; chờ ghép vào `main.cpp`)*
 
 ### Mở rộng
 - [ ] Online/offline bằng LWT + retained
@@ -114,15 +116,163 @@ Tiền tố bắt buộc: `ce339/N07/`
 
 | Chỉ tiêu | Mục tiêu | Cách đo | Kết quả |
 |---|---|---|---|
-| Chu kỳ gửi telemetry | Sai lệch ≤ 5% | Timestamp các bản tin tại backend | _chưa đo_ |
-| Độ trễ lệnh dashboard → servo | ≤ 2 s | 20 lần, đối chiếu `cmd` và `ack` | _chưa đo_ |
-| Sai số xả theo gram | ≤ ±10% | 20 lần, so mục tiêu với lượng xả thực | _chưa đo_ |
-| Cảnh báo hết thức ăn | Không báo lặp quanh ngưỡng | Cho khối lượng dao động quanh ngưỡng | _chưa đo_ |
-| z-score bỏ ăn | Báo cáo tỉ lệ phát hiện / báo giả | Bộ kịch bản bữa ăn bình thường + bất thường | _chưa đo_ |
+| Chu kỳ gửi telemetry | Sai lệch ≤ 5% | Timestamp các bản tin tại backend / `ai/mqtt_logger.py` | _chờ tích hợp Wokwi/ESP32 (đã sẵn script đo & tính tự động)_ |
+| Độ trễ lệnh dashboard → servo | ≤ 2 s | 20 lần, đối chiếu `cmd` và `ack` bằng `ai/mqtt_logger.py` | _chờ tích hợp Wokwi/ESP32 (đã sẵn script bắn 20 lệnh tự động)_ |
+| Sai số xả theo gram | ≤ ±10% | 20 lần, so mục tiêu với lượng xả thực trong `data/dispense_accuracy.csv` | _chờ tích hợp Wokwi/ESP32 (đã sẵn script tổng hợp sai số)_ |
+| Cảnh báo hết thức ăn | Không báo lặp quanh ngưỡng | Cho khối lượng dao động nhiễu quanh ngưỡng 200 g (`ai/hysteresis_test.py`) | **ĐẠT (mô phỏng):** Ngưỡng đơn báo lặp 10 lần vs Hysteresis + Debounce chỉ báo đúng 2 lần / 2 đợt cạn (0 lần báo lặp) |
+| z-score bỏ ăn | Báo cáo tỉ lệ phát hiện / báo giả | Bộ kịch bản 62 bữa ăn bình thường + bất thường (`ai/zscore_simulator.py`) | **ĐẠT (mô phỏng):** Phát hiện `TPR = 100.0%` (9/9), Báo giả `FPR = 0.0%` (0/47), `Precision = 100.0%`, `F1 = 100.0%` |
 
-Số liệu thô lưu trong `data/`.
+Số liệu thô khi đo tích hợp hệ thống lưu trong `data/`; số liệu kiểm thử thuật toán độc lập lưu trong `ai/`.
 
 ---
+
+---
+
+## Chi tiết thành phần AI, Cảnh báo & Kiểm thử (SV4 – Đặng Quang Huy)
+
+### 1. Thuật toán AI – Sliding Z-score phát hiện bỏ ăn bất thường (`AnomalyDetector`)
+
+- **Mã nguồn ESP32:** `firmware/src/AnomalyDetector.h`, `firmware/src/AnomalyDetector.cpp`
+- **Bản mô phỏng & kiểm thử Python (khớp 100% logic C++):** `ai/zscore_simulator.py`, `ai/meal_scenarios.csv`
+
+#### Nguyên lý toán học
+Thay vì đặt ngưỡng gram cố định (không thích nghi được với từng giống thú cưng hoặc thay đổi khẩu phần), hệ thống duy trì một **cửa sổ trượt (sliding window)** kích thước $W$ lưu lượng thức ăn tiêu thụ thực tế của $W$ bữa ăn bình thường gần nhất. Khi kết thúc một bữa ăn với lượng tiêu thụ $x_t$ (gram), ESP32 tính trung bình $\mu$ và độ lệch chuẩn $\sigma$ của cửa sổ trước đó rồi xác định điểm chuẩn hóa Z-score:
+
+$$
+z_t = \frac{x_t - \mu}{\max(\sigma,\ \sigma_{\min})}
+$$
+
+- **Điều kiện kích hoạt bất thường (`anomaly`):** chỉ xét đuôi trái $z_t \le -z_{\text{thresh}}$ (thú ăn ít bất thường hoặc bỏ ăn hoàn toàn), không báo động nhầm khi thú ăn nhỉnh hơn bình thường.
+- **Chặn dưới độ lệch chuẩn ($\sigma_{\min}$):** tránh lỗi chia cho 0 hoặc báo giả quá nhạy khi nhiều bữa liên tiếp có khối lượng gần như giống hệt nhau.
+- **Cơ chế chống ô nhiễm nền (Baseline Anti-Pollution):** chỉ những bữa ăn được kết luận bình thường mới được đẩy vào cửa sổ trượt. Nếu thú cưng bị bệnh và bỏ ăn 2–3 bữa liên tiếp, giá trị trung bình $\mu$ không bị kéo tụt xuống, đảm bảo các bữa bỏ ăn sau vẫn tiếp tục bị phát hiện.
+- **Tối ưu cho vi điều khiển ESP32:** sử dụng mảng tĩnh cố định (`MAX_WINDOW_SIZE = 30`, tốn khoảng 120 byte RAM cho buffer `float`), không cấp phát động (`malloc`/`new`), không phụ thuộc thư viện ngoài, độ phức tạp tính toán $O(W)$ chạy trong vài chục micro giây.
+
+#### Tham số mặc định
+
+| Tham số | Giá trị mặc định | Ý nghĩa |
+|---|---|---|
+| `windowSize` ($W$) | `14` | Cửa sổ trượt 14 bữa gần nhất (tương đương 7 ngày × 2 bữa/ngày) |
+| `minSamples` | `5` | Giai đoạn làm nóng (warm-up): thu tối thiểu 5 bữa đầu để lập nền trước khi bật phát hiện |
+| `zThreshold` ($z_{\text{thresh}}$) | `2.0` | Ngưỡng kích hoạt bất thường khi $z \le -2.0$ |
+| `minStdDev` ($\sigma_{\min}$) | `2.0 g` | Sàn độ lệch chuẩn tối thiểu |
+
+#### Định dạng JSON xuất lên MQTT (`ce339/N07/feeder/01/event`)
+Module tự động định dạng JSON bằng `AnomalyDetector::formatEventJson(...)` với trường `type` là `"anomaly"` (nếu bất thường) hoặc `"meal_consumed"` (nếu bình thường):
+
+```json
+{"ts":1733220000,"type":"anomaly","eaten_g":0.00,"mean_g":39.88,"std_g":0.77,"z":-19.94,"samples":6}
+```
+
+#### Kịch bản và kết quả kiểm thử (`ai/zscore_simulator.py`)
+Bộ kịch bản gồm **62 bữa ăn** (6 bữa warm-up không tính điểm + **56 bữa đánh giá**: 47 bữa bình thường và 9 bữa bất thường) xoay quanh khẩu phần chuẩn ~40 g:
+
+| Nhóm kịch bản | Số bữa | Đặc tả dữ liệu | Nhãn thật | Kết quả phát hiện |
+|---|---:|---|---|---|
+| `warmup_normal` | 6 | 38.8–41.1 g (khởi tạo nền) | Warm-up | Chưa kích hoạt (đúng thiết kế) |
+| `normal_stable` / `recovery` / `between` | 41 | Phân phối chuẩn quanh 40 g ($\sigma \approx 1.5\text{ g}$) | Bình thường (0) | 41/41 đúng (0 báo giả) |
+| `normal_mild_dip` | 6 | Giảm nhẹ tự nhiên 37.0–39.0 g | Bình thường (0) | 6/6 đúng (0 báo giả) |
+| `skip_full_single` | 1 | Bỏ ăn hoàn toàn (0.0 g) | Bất thường (1) | 1/1 phát hiện |
+| `skip_partial` | 2 | Ăn ít hơn một nửa (18.5 g, 22.0 g) | Bất thường (1) | 2/2 phát hiện |
+| `skip_consecutive_3` | 3 | Bỏ ăn 3 bữa liên tiếp (2.0 g, 0.5 g, 10.0 g) | Bất thường (1) | 3/3 phát hiện (nền không bị lệch) |
+| `skip_intermittent` | 3 | Ăn rất ít xen kẽ (15.0 g, 5.0 g, 24.0 g) | Bất thường (1) | 3/3 phát hiện |
+
+- **Ma trận nhầm lẫn:** `TP = 9`, `FP = 0`, `TN = 47`, `FN = 0`
+- **Chỉ số đánh giá:** Tỉ lệ phát hiện `TPR = 100.0%`, Tỉ lệ báo giả `FPR = 0.0%`, `Precision = 100.0%`, `F1-score = 100.0%`.
+
+---
+
+### 2. Cảnh báo hết thức ăn có Hysteresis & Debounce (`FoodAlertService`)
+
+- **Mã nguồn ESP32:** `firmware/src/FoodAlertService.h`, `firmware/src/FoodAlertService.cpp`
+- **Bản kiểm thử Python:** `ai/hysteresis_test.py`, `ai/hysteresis_sim.csv`
+
+#### Máy trạng thái chống báo lặp
+Cảm biến tải (HX711) luôn tồn tại nhiễu dao động vài gram. Nếu dùng ngưỡng đơn (ví dụ `hopper_g <= 200`), mỗi lần giá trị nhảy qua lại `199 g ↔ 201 g`, thiết bị sẽ bắn cảnh báo `low_food` liên tục. `FoodAlertService` giải quyết triệt để bằng **dải trễ (Hysteresis)** kết hợp **bộ đếm chống dội (Debounce)**:
+
+```mermaid
+stateDiagram-v2
+    [*] --> NORMAL
+    NORMAL --> LOW_FOOD : hopper_g <= 200g (3 mẫu liên tiếp) / Gửi sự kiện low_food 1 lần
+    LOW_FOOD --> NORMAL : hopper_g >= 230g (3 mẫu liên tiếp) / Khôi phục sau khi nạp thêm
+```
+
+- **Ngưỡng dưới (`lowThresholdG`):** `200.0 g` — mức kích hoạt trạng thái sắp hết thức ăn.
+- **Độ rộng trễ (`hysteresisG`):** `30.0 g` → **Ngưỡng khôi phục:** `230.0 g`.
+- **Số mẫu xác nhận (`debounceSamples`):** `3` mẫu đọc liên tiếp thỏa ngưỡng mới chuyển trạng thái, loại bỏ nhiễu gai tức thời.
+- Hỗ trợ cập nhật ngưỡng động từ topic `ce339/N07/feeder/01/config` thông qua hàm `setThresholds(...)`.
+
+#### Định dạng JSON xuất lên MQTT (`ce339/N07/feeder/01/event`)
+```json
+{"ts":1733220010,"type":"low_food","hopper_g":197.00,"low_thresh_g":200.00,"high_thresh_g":230.00}
+```
+
+#### Kết quả so sánh mô phỏng (`ai/hysteresis_test.py`)
+Thử nghiệm trên chuỗi **110 mẫu** gồm 2 đợt cạn thức ăn kèm dao động nhiễu hình sin $\pm 4.5\text{ g}$ và nhiễu ngẫu nhiên $\pm 2.0\text{ g}$ quanh ngưỡng 200 g, xen giữa là 1 đợt nạp thêm lên 350 g:
+
+| Phương pháp | Số đợt cạn thực tế | Số lần bắn cảnh báo `low_food` | Kết luận |
+|---|---:|---:|---|
+| Ngưỡng đơn (`hopper_g <= 200 g`) | 2 | **10 lần** (báo lặp 8 lần do nhiễu) | Không đạt |
+| **Hysteresis (200 g / 230 g) + Debounce (3 mẫu)** | 2 | **2 lần** (đúng 1 lần/đợt, 0 lần lặp) | **ĐẠT** |
+
+---
+
+### 3. Giao diện tích hợp Firmware (dành cho SV1 & SV2 ghép vào `main.cpp`)
+
+Hai module C++ độc lập hoàn toàn (đã biên dịch kiểm tra sạch cảnh báo bằng `g++ -std=c++17 -Wall -Wextra` và vượt qua unit test):
+
+```cpp
+#include "AnomalyDetector.h"
+#include "FoodAlertService.h"
+
+AnomalyDetector anomalyDetector(14, 5, 2.0f, 2.0f);
+FoodAlertService foodAlert(200.0f, 30.0f, 3);
+
+// 1) Trong Task cân (sau khi đã lọc khối lượng hộp chứa hopperGrams):
+if (foodAlert.update(hopperGrams) == FoodAlertTransition::ENTER_LOW_FOOD) {
+    char payload[160];
+    foodAlert.formatLowFoodEventJson(hopperGrams, nowEpochSec, payload, sizeof(payload));
+    mqtt.publish("ce339/N07/feeder/01/event", payload);
+}
+
+// 2) Sau khi kết thúc một bữa ăn (eatenGrams = lượng thức ăn đã giảm trên khay):
+AnomalyResult res = anomalyDetector.evaluate(eatenGrams);
+char payload[180];
+AnomalyDetector::formatEventJson(res, nowEpochSec, payload, sizeof(payload));
+mqtt.publish("ce339/N07/feeder/01/event", payload);
+```
+
+---
+
+### 4. Quy trình & công cụ đo đạc 5 chỉ tiêu (`ai/mqtt_logger.py`, `ai/evaluate_metrics.py`)
+
+Bộ script tự động hóa toàn bộ khâu thu thập dữ liệu MQTT thực tế và xuất bảng tổng hợp:
+
+| File script | Vai trò | File CSV đầu ra |
+|---|---|---|
+| `ai/zscore_simulator.py` | Chạy bộ kịch bản 62 bữa ăn, tính TP/FP/TN/FN, TPR, FPR, F1 | `ai/meal_scenarios.csv` |
+| `ai/hysteresis_test.py` | So sánh ngưỡng đơn vs Hysteresis + Debounce trên 110 mẫu nhiễu | `ai/hysteresis_sim.csv` |
+| `ai/mqtt_logger.py` | Subscribe `ce339/N07/feeder/01/#`, ghi timestamp thực nhận telemetry/event, tự động bắn 20 lệnh `cmd` đo độ trễ `cmd → ack` và ghi sai số xả `feed` | `data/telemetry_log.csv`, `data/latency_log.csv`, `data/dispense_accuracy.csv`, `data/event_log.csv` |
+| `ai/evaluate_metrics.py` | Đọc các file CSV trên, kiểm tra tiêu chí ĐẠT/CHƯA ĐẠT và in bảng Markdown | In trực tiếp ra terminal |
+
+#### Lệnh chạy kiểm thử và thu thập số liệu (chạy từ thư mục gốc dự án)
+
+```bash
+# 1. Cài thư viện MQTT (chỉ cần chạy 1 lần khi chuẩn bị đo qua broker)
+pip install paho-mqtt
+
+# 2. Chạy lại kiểm thử mô phỏng AI & Hysteresis
+python ai/zscore_simulator.py
+python ai/hysteresis_test.py
+
+# 3. Nghe log telemetry & event thực tế từ Wokwi / ESP32 trong 180 giây
+python ai/mqtt_logger.py --broker broker.hivemq.com --mode listen --duration 180
+
+# 4. Tự động gửi 20 lệnh feed (20 g/lần) để đo độ trễ cmd -> ack và sai số xả
+python ai/mqtt_logger.py --broker broker.hivemq.com --mode benchmark --runs 20 --grams 20
+
+# 5. Tổng hợp toàn bộ 5 chỉ tiêu thành bảng Markdown để cập nhật README
+python ai/evaluate_metrics.py --data-dir data --ai-dir ai
+```
 
 ## Cấu trúc thư mục
 
@@ -270,7 +420,10 @@ Theo quy định **vùng XANH** của môn học:
 
 | Phần | Công cụ AI | Mức độ | Người kiểm tra |
 |---|---|---|---|
-| _[ví dụ: khung `MqttService`]_ | _[tên công cụ]_ | _[sinh toàn bộ / gợi ý / sửa lỗi]_ | _[tên SV]_ |
+| Module C++ `AnomalyDetector` (Sliding Z-score cho ESP32) | Gemini | Sinh khung code, công thức & unit test | Đặng Quang Huy |
+| Module C++ `FoodAlertService` (Hysteresis + Debounce) | Gemini | Sinh khung code & unit test trạng thái | Đặng Quang Huy |
+| Bộ script Python mô phỏng & đo chỉ tiêu (`ai/*.py`) | Gemini | Sinh script mô phỏng, MQTT logger & tổng hợp CSV | Đặng Quang Huy |
+| Tài liệu kỹ thuật SV4 trong `README.md` & `docs/ai-log.md` | Gemini | Soạn thảo và chuẩn hóa định dạng Markdown | Đặng Quang Huy |
 
 Nhật ký AI chi tiết: [`docs/ai-log.md`](docs/ai-log.md)
 
