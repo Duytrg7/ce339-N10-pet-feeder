@@ -272,6 +272,103 @@ python ai/mqtt_logger.py --broker broker.hivemq.com --mode benchmark --runs 20 -
 python ai/evaluate_metrics.py --data-dir data --ai-dir ai
 ```
 
+---
+
+## Phân tích tích hợp, Tài nguyên & Rủi ro đo đạc (SV4)
+
+### 1. Luồng tương tác đo đạc đầu–cuối (`cmd → ack` & `event`)
+
+Sơ đồ dưới đây mô tả trình tự trao đổi bản tin giữa công cụ đo tự động `ai/mqtt_logger.py` của SV4, broker công cộng `broker.hivemq.com:1883` và ESP32 khi thực hiện kiểm thử Mốc 2:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant TEST as ai/mqtt_logger.py (SV4)
+    participant MQTT as Broker (broker.hivemq.com)
+    participant ESP as ESP32 (Feeder + SV4 Modules)
+
+    Note over TEST,ESP: Kịch bản A — Đo độ trễ lệnh (20 lần) & Sai số xả
+    TEST->>MQTT: Publish ce339/N07/feeder/01/cmd<br/>{"id":1, "action":"feed", "grams":20}
+    MQTT->>ESP: Forward cmd
+    ESP-->>MQTT: Publish ce339/N07/feeder/01/ack {"id":1, ...}
+    MQTT-->>TEST: Nhận ack → Ghi latency_s vào data/latency_log.csv
+    ESP->>ESP: Feeder xả nhịp (pulse) + chờ settle
+    ESP-->>MQTT: Publish event {"type":"feed", "target_g":20, "actual_g":...}
+    MQTT-->>TEST: Tính error_pct → Lưu data/dispense_accuracy.csv
+
+    Note over TEST,ESP: Kịch bản B — Cảnh báo hết thức ăn & Z-score bỏ ăn
+    ESP->>ESP: Đọc hopper_g mỗi 3s → FoodAlertService.update()
+    ESP-->>MQTT: Publish event {"type":"low_food", ...} (chỉ 1 lần)
+    ESP->>ESP: Đợi MEAL_MEASURE_DELAY → Tính consumed → AnomalyDetector.evaluate()
+    ESP-->>MQTT: Publish event {"type":"anomaly" | "meal_consumed", "z":...}
+    MQTT-->>TEST: Lưu toàn bộ vào data/event_log.csv
+```
+
+---
+
+### 2. Trực quan hóa kết quả kiểm thử độc lập
+
+#### Cơ cấu bộ kịch bản 62 bữa ăn kiểm thử Z-score (`ai/zscore_simulator.py`)
+
+```mermaid
+pie showData
+    title Phân bố 62 bữa ăn trong bộ kiểm thử Sliding Z-score
+    "Bữa bình thường (TN = 47, Báo giả = 0)" : 47
+    "Bữa bỏ ăn / ăn ít bất thường (TP = 9, Bỏ sót = 0)" : 9
+    "Giai đoạn Warm-up khởi tạo nền (không chấm điểm)" : 6
+```
+
+#### Đối chứng số lần phát cảnh báo `low_food` khi nhiễu quanh ngưỡng 200 g (`ai/hysteresis_test.py`)
+
+```mermaid
+xychart-beta
+    title "So sánh số lần bắn cảnh báo low_food trên 110 mẫu nhiễu (2 đợt cạn thực tế)"
+    x-axis ["Kỳ vọng thực tế", "Ngưỡng đơn (<=200g)", "Hysteresis + Debounce (SV4)"]
+    y-axis "Số lần gửi sự kiện MQTT" 0 --> 12
+    bar [2, 10, 2]
+```
+
+---
+
+### 3. Đánh giá chi phí tài nguyên trên ESP32
+
+Hai module của SV4 được thiết kế hướng nhúng, **không cấp phát bộ nhớ động** (`malloc`/`new`) nhằm tránh phân mảnh Heap khi ESP32 chạy FreeRTOS dài ngày:
+
+| Thành phần | Bộ nhớ RAM tĩnh (ước tính) | Cấp phát động (Heap) | Độ phức tạp tính toán | Kích thước gói JSON MQTT | Chu kỳ gọi đề xuất |
+|---|---:|---:|---|---|---|
+| `AnomalyDetector` | ~140 bytes (`float[30]` + biến trạng thái) | `0 bytes` | $O(W)$ với $W = 14$ (~vài chục $\mu\text{s}$) | ~100–120 bytes / sự kiện | 1 lần / bữa ăn (sau `MEAL_MEASURE_DELAY`) |
+| `FoodAlertService` | ~16 bytes (ngưỡng + bộ đếm debounce) | `0 bytes` | $O(1)$ | ~95–110 bytes / sự kiện | Mỗi `3 s` theo `WEIGHT_INTERVAL` (xác nhận sau `9 s`) |
+
+---
+
+### 4. Ma trận rủi ro đo đạc & Lưu ý rà soát từ mã nguồn gốc
+
+Qua rà soát mã nguồn nền trong `firmware/src/` (`main.cpp`, `Feeder.h`, `Feeder.cpp`, `secrets.example.h`), SV4 ghi nhận sẵn các yếu tố có thể ảnh hưởng trực tiếp tới số liệu đo ở Mốc 2 để nhóm chủ động xử lý:
+
+| Hạng mục rà soát | Phát hiện thực tế trong mã nguồn | Ảnh hưởng đến chỉ tiêu đo | Phương án kiểm soát / Giải thích báo cáo |
+|---|---|---|---|
+| **Biên đóng sớm Servo** (`Feeder.cpp`) | `Feeder.h` ghi chú `OVERSHOOT_MARGIN = 0.85f`, nhưng `Feeder.cpp` (dòng 3) đang gán `1.00f` | Dễ xả dư thức ăn (overshoot) nếu hạt rơi quán tính sau khi đóng cửa, tác động chỉ tiêu sai số ≤ ±10% | Đo đủ 20 lần; nếu sai số dương vượt 10%, tinh chỉnh lại `OVERSHOOT_MARGIN` về `0.85f–0.90f` trên nhánh firmware |
+| **Độ trễ đo lượng ăn** (`main.cpp`) | `DEMO_MODE = true` đặt `MEAL_MEASURE_DELAY = 30 s` (chế độ thật là `15 phút`) | Rút ngắn thời gian thu thập kịch bản nhiều bữa liên tiếp để test Z-score | Giữ `DEMO_MODE = true` trong quá trình mô phỏng Wokwi và quay video demo |
+| **Chu kỳ đọc cân hộp** (`main.cpp`) | `WEIGHT_INTERVAL = 3000 ms` kết hợp `debounceSamples = 3` của `FoodAlertService` | Cần 3 mẫu liên tiếp (tổng 9 s) dưới `200 g` mới phát sự kiện `low_food` | Khi test trên thanh trượt Wokwi, giữ mức khối lượng dưới `200 g` tối thiểu 10 giây để thấy sự kiện kích hoạt |
+| **Nhiễu mạng Broker công cộng** (`secrets.example.h`) | Dùng chung `broker.hivemq.com:1883` không định tuyến riêng | Độ trễ `cmd → ack` có thể xuất hiện gai đột biến (jitter) theo giờ cao điểm | Ghi đủ 20 mẫu, báo cáo đồng thời giá trị Trung bình (`TB`), phân vị `P95` và `Max` thay vì chỉ lấy 1 mẫu lẻ |
+
+> [!TIP]
+> **Thứ tự kiểm tra nhanh trước khi chốt số liệu Mốc 2:** Chạy `mqtt_logger.py` chế độ `listen` trước để xác nhận ESP32/Wokwi đã bắn đúng topic `ce339/N07/feeder/01/telemetry` mỗi 10 giây, sau đó mới chạy chế độ `benchmark` (20 lệnh) và cuối cùng chạy `evaluate_metrics.py` để xuất bảng kết quả sạch cho `README.md`.
+
+<details>
+<summary><strong>Checklist nghiệm thu nhanh phần việc SV4 (bấm để mở rộng)</strong></summary>
+
+- [x] Hoàn thiện C++ `AnomalyDetector` (Sliding Z-score, chống ô nhiễm nền khi bỏ ăn liên tiếp)
+- [x] Hoàn thiện C++ `FoodAlertService` (Hysteresis `200 g / 230 g` + Debounce `3` mẫu)
+- [x] Biên dịch kiểm chứng C++17 sạch cảnh báo (`-Wall -Wextra`) & pass unit test
+- [x] Hoàn thiện bộ kiểm thử mô phỏng Python (`zscore_simulator.py`, `hysteresis_test.py`) + xuất dữ liệu CSV đối chứng
+- [x] Hoàn thiện công cụ đo thực tế qua MQTT (`mqtt_logger.py`) và script chấm chỉ tiêu tự động (`evaluate_metrics.py`)
+- [x] Cập nhật tài liệu kỹ thuật SV4 trong `README.md` và nhật ký vùng XANH trong `docs/ai-log.md`
+- [ ] Chạy đo 20 lần thực tế trên Wokwi/ESP32 sau khi SV1 & SV2 hoàn tất nhánh FreeRTOS + MQTT
+- [ ] Tổng hợp số liệu cuối cùng vào thư mục `data/`, viết báo cáo và slide bảo vệ (Mốc 3)
+
+</details>
+
 ## Cấu trúc thư mục
 
 ```
