@@ -322,12 +322,11 @@ pie showData
 
 ```mermaid
 xychart-beta
-    title "So sánh số lần bắn cảnh báo low_food trên 110 mẫu nhiễu (2 đợt cạn thực tế)"
-    x-axis ["Kỳ vọng thực tế", "Ngưỡng đơn (<=200g)", "Hysteresis + Debounce (SV4)"]
-    y-axis "Số lần gửi sự kiện MQTT" 0 --> 12
+    title "Số lần cảnh báo low_food (110 mẫu nhiễu)"
+    x-axis ["Kỳ vọng (2 đợt)", "Ngưỡng đơn 200g", "Hysteresis (SV4)"]
+    y-axis "Số lần gửi MQTT" 0 --> 12
     bar [2, 10, 2]
 ```
-
 ---
 
 ### 3. Đánh giá chi phí tài nguyên trên ESP32
