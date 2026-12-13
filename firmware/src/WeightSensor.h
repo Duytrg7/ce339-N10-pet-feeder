@@ -1,3 +1,4 @@
+// SV1 - Firmware: Trinh Minh Duy (23520393) - Loadcell HX711 + loc trung vi/EMA
 #ifndef WEIGHT_SENSOR_H
 #define WEIGHT_SENSOR_H
 
