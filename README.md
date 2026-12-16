@@ -158,7 +158,7 @@ $$
 | `zThreshold` ($z_{\text{thresh}}$) | `2.0` | Ngưỡng kích hoạt bất thường khi $z \le -2.0$ |
 | `minStdDev` ($\sigma_{\min}$) | `2.0 g` | Sàn độ lệch chuẩn tối thiểu |
 
-#### Định dạng JSON xuất lên MQTT (`ce339/N07/feeder/01/event`)
+#### Định dạng JSON xuất lên MQTT (`ce339/N10/feeder/01/event`)
 Module tự động định dạng JSON bằng `AnomalyDetector::formatEventJson(...)` với trường `type` là `"anomaly"` (nếu bất thường) hoặc `"meal_consumed"` (nếu bình thường):
 
 ```json
@@ -201,9 +201,9 @@ stateDiagram-v2
 - **Ngưỡng dưới (`lowThresholdG`):** `200.0 g` — mức kích hoạt trạng thái sắp hết thức ăn.
 - **Độ rộng trễ (`hysteresisG`):** `30.0 g` → **Ngưỡng khôi phục:** `230.0 g`.
 - **Số mẫu xác nhận (`debounceSamples`):** `3` mẫu đọc liên tiếp thỏa ngưỡng mới chuyển trạng thái, loại bỏ nhiễu gai tức thời.
-- Hỗ trợ cập nhật ngưỡng động từ topic `ce339/N07/feeder/01/config` thông qua hàm `setThresholds(...)`.
+- Hỗ trợ cập nhật ngưỡng động từ topic `ce339/N10/feeder/01/config` thông qua hàm `setThresholds(...)`.
 
-#### Định dạng JSON xuất lên MQTT (`ce339/N07/feeder/01/event`)
+#### Định dạng JSON xuất lên MQTT (`ce339/N10/feeder/01/event`)
 ```json
 {"ts":1733220010,"type":"low_food","hopper_g":197.00,"low_thresh_g":200.00,"high_thresh_g":230.00}
 ```
@@ -233,14 +233,14 @@ FoodAlertService foodAlert(200.0f, 30.0f, 3);
 if (foodAlert.update(hopperGrams) == FoodAlertTransition::ENTER_LOW_FOOD) {
     char payload[160];
     foodAlert.formatLowFoodEventJson(hopperGrams, nowEpochSec, payload, sizeof(payload));
-    mqtt.publish("ce339/N07/feeder/01/event", payload);
+    mqtt.publish("ce339/N10/feeder/01/event", payload);
 }
 
 // 2) Sau khi kết thúc một bữa ăn (eatenGrams = lượng thức ăn đã giảm trên khay):
 AnomalyResult res = anomalyDetector.evaluate(eatenGrams);
 char payload[180];
 AnomalyDetector::formatEventJson(res, nowEpochSec, payload, sizeof(payload));
-mqtt.publish("ce339/N07/feeder/01/event", payload);
+mqtt.publish("ce339/N10/feeder/01/event", payload);
 ```
 
 ---
@@ -253,7 +253,7 @@ Bộ script tự động hóa toàn bộ khâu thu thập dữ liệu MQTT thự
 |---|---|---|
 | `ai/zscore_simulator.py` | Chạy bộ kịch bản 62 bữa ăn, tính TP/FP/TN/FN, TPR, FPR, F1 | `ai/meal_scenarios.csv` |
 | `ai/hysteresis_test.py` | So sánh ngưỡng đơn vs Hysteresis + Debounce trên 110 mẫu nhiễu | `ai/hysteresis_sim.csv` |
-| `ai/mqtt_logger.py` | Subscribe `ce339/N07/feeder/01/#`, ghi timestamp thực nhận telemetry/event, tự động bắn 20 lệnh `cmd` đo độ trễ `cmd → ack` và ghi sai số xả `feed` | `data/telemetry_log.csv`, `data/latency_log.csv`, `data/dispense_accuracy.csv`, `data/event_log.csv` |
+| `ai/mqtt_logger.py` | Subscribe `ce339/N10/feeder/01/#`, ghi timestamp thực nhận telemetry/event, tự động bắn 20 lệnh `cmd` đo độ trễ `cmd → ack` và ghi sai số xả `feed` | `data/telemetry_log.csv`, `data/latency_log.csv`, `data/dispense_accuracy.csv`, `data/event_log.csv` |
 | `ai/evaluate_metrics.py` | Đọc các file CSV trên, kiểm tra tiêu chí ĐẠT/CHƯA ĐẠT và in bảng Markdown | In trực tiếp ra terminal |
 
 #### Lệnh chạy kiểm thử và thu thập số liệu (chạy từ thư mục gốc dự án)
@@ -292,9 +292,9 @@ sequenceDiagram
     participant ESP as ESP32 (Feeder + SV4 Modules)
 
     Note over TEST,ESP: Kịch bản A — Đo độ trễ lệnh (20 lần) & Sai số xả
-    TEST->>MQTT: Publish ce339/N07/feeder/01/cmd<br/>{"id":1, "action":"feed", "grams":20}
+    TEST->>MQTT: Publish ce339/N10/feeder/01/cmd<br/>{"id":1, "action":"feed", "grams":20}
     MQTT->>ESP: Forward cmd
-    ESP-->>MQTT: Publish ce339/N07/feeder/01/ack {"id":1, ...}
+    ESP-->>MQTT: Publish ce339/N10/feeder/01/ack {"id":1, ...}
     MQTT-->>TEST: Nhận ack → Ghi latency_s vào data/latency_log.csv
     ESP->>ESP: Feeder xả nhịp (pulse) + chờ settle
     ESP-->>MQTT: Publish event {"type":"feed", "target_g":20, "actual_g":...}
@@ -356,7 +356,7 @@ Qua rà soát mã nguồn nền trong `firmware/src/` (`main.cpp`, `Feeder.h`, `
 | **Nhiễu mạng Broker công cộng** (`secrets.example.h`) | Dùng chung `broker.hivemq.com:1883` không định tuyến riêng | Độ trễ `cmd → ack` có thể xuất hiện gai đột biến (jitter) theo giờ cao điểm | Ghi đủ 20 mẫu, báo cáo đồng thời giá trị Trung bình (`TB`), phân vị `P95` và `Max` thay vì chỉ lấy 1 mẫu lẻ |
 
 > [!TIP]
-> **Thứ tự kiểm tra nhanh trước khi chốt số liệu Mốc 2:** Chạy `mqtt_logger.py` chế độ `listen` trước để xác nhận ESP32/Wokwi đã bắn đúng topic `ce339/N07/feeder/01/telemetry` mỗi 10 giây, sau đó mới chạy chế độ `benchmark` (20 lệnh) và cuối cùng chạy `evaluate_metrics.py` để xuất bảng kết quả sạch cho `README.md`.
+> **Thứ tự kiểm tra nhanh trước khi chốt số liệu Mốc 2:** Chạy `mqtt_logger.py` chế độ `listen` trước để xác nhận ESP32/Wokwi đã bắn đúng topic `ce339/N10/feeder/01/telemetry` mỗi 10 giây, sau đó mới chạy chế độ `benchmark` (20 lệnh) và cuối cùng chạy `evaluate_metrics.py` để xuất bảng kết quả sạch cho `README.md`.
 
 <details>
 <summary><strong>Checklist nghiệm thu nhanh phần việc SV4 (bấm để mở rộng)</strong></summary>

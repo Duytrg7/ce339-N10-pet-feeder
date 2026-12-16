@@ -55,7 +55,7 @@ public:
 
     /**
      * Format an anomaly or meal_consumed JSON payload for MQTT topic:
-     * ce339/N07/feeder/01/event
+     * ce339/N10/feeder/01/event
      */
     static size_t formatEventJson(const AnomalyResult& res,
                                   uint64_t timestampSec,

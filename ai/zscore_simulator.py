@@ -1,5 +1,5 @@
 """
-CE339 Nhom N07 - SV4 (AI + Do dac)
+CE339 Nhom N10 - SV4 (AI + Do dac)
 Mo phong va danh gia thuat toan Sliding Z-score phat hien thu cung bo an bat thuong.
 Logic khop 100% voi firmware/src/AnomalyDetector.cpp tren ESP32.
 """

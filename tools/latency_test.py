@@ -17,7 +17,7 @@ import paho.mqtt.client as mqtt
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="broker.hivemq.com")
 ap.add_argument("--port", type=int, default=1883)
-ap.add_argument("--group", default="N07")
+ap.add_argument("--group", default="N10")
 ap.add_argument("--device", default="01")
 ap.add_argument("--n", type=int, default=20)
 ap.add_argument("--grams", type=float, default=10)

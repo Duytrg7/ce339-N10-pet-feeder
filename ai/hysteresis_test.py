@@ -1,5 +1,5 @@
 """
-CE339 Nhom N07 - SV4 (AI + Do dac)
+CE339 Nhom N10 - SV4 (AI + Do dac)
 Kiem chung logic canh bao het thuc an co Hysteresis + Debounce
 so sanh voi nguong don (Single Threshold) khi load cell nhieu quanh nguong 200g.
 """

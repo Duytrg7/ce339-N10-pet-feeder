@@ -1,4 +1,4 @@
-"""Backend N07 Pet Feeder: MQTT -> SQLite -> FastAPI (REST + CSV + chỉ tiêu đo).
+"""Backend N10 Pet Feeder: MQTT -> SQLite -> FastAPI (REST + CSV + chỉ tiêu đo).
 
 Chạy (trong thư mục backend/):
     uvicorn main:app --host 0.0.0.0 --port 8000
@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
         _state["mqtt"].disconnect()
 
 
-app = FastAPI(title="CE339 N07 Pet Feeder — Backend", lifespan=lifespan)
+app = FastAPI(title="CE339 N10 Pet Feeder — Backend", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
 
 
