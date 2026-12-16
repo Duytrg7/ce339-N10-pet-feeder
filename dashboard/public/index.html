@@ -16,6 +16,7 @@
   <header>
     <h1>🐾 Pet Feeder</h1>
     <p id="conn-status">Đang kết nối...</p>
+    <p id="device-status">Thiết bị: chưa rõ</p>
   </header>
 
   <div class="grid">
@@ -50,6 +51,20 @@
       </div>
     </div>
 
+
+
+    <!-- BIỂU ĐỒ KHỐI LƯỢNG -->
+    <div class="card">
+      <div class="card-title">Biểu đồ khối lượng</div>
+      <div class="range-tabs" id="range-tabs">
+        <button class="range-btn active" data-hours="0">Realtime</button>
+        <button class="range-btn" data-hours="1">1 giờ</button>
+        <button class="range-btn" data-hours="24">24 giờ</button>
+        <button class="range-btn" data-hours="168">7 ngày</button>
+      </div>
+      <div class="chart-box"><canvas id="weight-chart"></canvas></div>
+      <div class="chart-note" id="chart-note">Đang chờ telemetry...</div>
+    </div>
 
     <!-- LAST DISPENSED -->
     <div class="card">
@@ -102,6 +117,14 @@
       <div id="meal-log-list" style="font-size:0.9rem;color:var(--muted)">
         Chưa có dữ liệu
       </div>
+      <div class="export-row">
+        <span class="input-label" style="margin:0">Xuất CSV (7 ngày):</span>
+        <a class="export-link" data-table="meals">Bữa ăn</a>
+        <a class="export-link" data-table="telemetry">Telemetry</a>
+        <a class="export-link" data-table="events">Sự kiện</a>
+        <a class="export-link" data-table="commands">Lệnh/ack</a>
+      </div>
+      <div id="backend-status" class="chart-note">Backend: đang kiểm tra...</div>
     </div>
 
     <!-- SCHEDULE -->
@@ -139,6 +162,7 @@
       <div class="feeding-indicator" id="feeding-ind">⚙ Đang cấp thức ăn...</div>
 
       <div id="manual-feed-status" style="margin-top:8px;font-size:0.9rem;color:var(--muted)"></div>
+      <div id="ack-latency" class="chart-note"></div>
     </div>
 
     <!-- DIET ANALYSIS -->
@@ -232,460 +256,13 @@
 
   </div>
 
-  <!-- Firebase SDK -->
-  <script type="module">
-    // ── 1. Import tất cả lên đầu ──
-    import { initializeApp }
-      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, onValue, set, get, query, limitToLast, orderByKey }
-      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-    import { getAuth, signInAnonymously }
-      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-
-    // ── 2. Config Firebase ──
-    // ⚠️ THAY THẾ BẰNG CONFIG CỦA BẠN
-    const firebaseConfig = {
-      apiKey: "AIzaSyBbpnoW05GoA9VKAV8TN3RElogo5AFeSI8",
-      authDomain: "pet-feeder-d21fd.firebaseapp.com",
-      databaseURL: "https://pet-feeder-d21fd-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "pet-feeder-d21fd",
-      storageBucket: "pet-feeder-d21fd.firebasestorage.app",
-      messagingSenderId: "127825167634",
-      appId: "1:127825167634:web:7dab185433e69abff45fcb"
-    };
-
-    // ── 3. Khởi tạo ──
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getDatabase(app);
-    const $ = id => document.getElementById(id);
-
-    // ── 4. Đăng nhập ẩn danh TRƯỚC, rồi mới setup toàn bộ app ──
-    signInAnonymously(auth)
-      .then(() => {
-        console.log('[AUTH] Signed in anonymously');
-        setupApp();
-      })
-      .catch(err => {
-        console.error('[AUTH] Error:', err);
-        $('conn-status').textContent = 'Lỗi xác thực';
-        $('conn-status').style.color = 'var(--danger)';
-      });
-
-    function setupApp() {
-      let currentRecommended = 0;
-      let gramsLoaded = false;
-      let deviceIsFeeding = false;
-      let lastDispensedData = null;
-
-      const mealLogQuery = query(
-        ref(db, 'petfeeder/mealLogs'),
-        orderByKey(),
-        limitToLast(8)
-      );
-
-      onValue(mealLogQuery, snap => {
-        const box = $('meal-log-list');
-        const data = snap.val();
-
-        if (!data) {
-          box.textContent = 'Chưa có dữ liệu';
-          return;
-        }
-
-        const rows = [];
-        snap.forEach(child => {
-          rows.push(child.val());
-        });
-        rows.reverse();
-
-        box.innerHTML = rows.map(log => {
-          const targetNum = log.target != null ? Number(log.target) : NaN;
-          const target = Number.isFinite(targetNum) && targetNum > 0
-            ? targetNum.toFixed(1) + 'g'
-            : 'Thủ công';
-
-          const dispensed = log.actualDispensed != null
-            ? Number(log.actualDispensed).toFixed(1) + 'g'
-            : '--';
-
-          const consumed = log.consumed != null
-            ? Number(log.consumed).toFixed(1) + 'g'
-            : '--';
-          const time = log.time || '--:--';
-          const status = log.status || 'unknown';
-
-          return `
-            <div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08)">
-              <div><strong>${time}</strong> — ${status}</div>
-              <div>Mục tiêu: ${target} | Xả: ${dispensed} | Ăn: ${consumed}</div>
-            </div>
-          `;
-        }).join('');
-      });
-
-      function getManualFeedGrams() {
-        if (currentRecommended && currentRecommended > 0) {
-          return currentRecommended;
-        }
-
-        if (window.lastPerMeal && window.lastPerMeal > 0) {
-          return window.lastPerMeal;
-        }
-
-        return 0;
-      }
-
-      function updateManualFeedUI() {
-        const grams = getManualFeedGrams();
-
-        if (!gramsLoaded && (!window.lastPerMeal || window.lastPerMeal <= 0)) {
-          $('manual-gram-preview').textContent = 'Đang tải khẩu phần...';
-          $('btn-feed').disabled = true;
-          return;
-        }
-
-        if (grams > 0) {
-          $('manual-gram-preview').textContent = `Sẽ xả: ${grams.toFixed(1)} g`;
-        } else {
-          $('manual-gram-preview').textContent = 'Chưa có khẩu phần — hãy tính hoặc áp dụng khẩu phần trước';
-        }
-
-        $('btn-feed').disabled = deviceIsFeeding || grams <= 0;
-      }
-
-      function updateDispensedTargetPreview() {
-        const lastTarget =
-          lastDispensedData && lastDispensedData.target != null
-            ? Number(lastDispensedData.target)
-            : 0;
-
-        const targetToShow =
-          lastTarget > 0
-            ? lastTarget
-            : currentRecommended;
-
-        if (targetToShow > 0) {
-          $('disp-target').textContent = targetToShow.toFixed(1) + ' g';
-        } else {
-          $('disp-target').textContent = '-- g';
-        }
-      }
-
-      window.updateManualFeedUI = updateManualFeedUI;
-      function resetConsumedUIForNewMeal() {
-        $('consumed-section').style.display = 'block';
-
-        $('cons-actual').textContent = '0.0 g';
-        $('cons-bar').style.width = '0%';
-        $('cons-pct').textContent = '0%';
-
-        const alertEl = $('cons-alert');
-        alertEl.className = 'consumed-alert show warn';
-        alertEl.textContent = '⏳ Đang chờ đo lượng ăn sau bữa...';
-
-        // Màu trung tính trong lúc chờ kết quả mới
-        $('cons-bar').style.background = '#95a5a6';
-      }
-
-      // ── Trạng thái kết nối ──
-      onValue(ref(db, '.info/connected'), snap => {
-        $('conn-status').textContent = snap.val() ? 'Đã kết nối' : 'Mất kết nối';
-        $('conn-status').style.color = snap.val() ? 'var(--accent)' : 'var(--danger)';
-      });
-
-      // ── Cân nặng thức ăn ──
-      onValue(ref(db, 'petfeeder/status/hopperWeight'), snap => {
-        const w = snap.val();
-        if (w === null) return;
-        $('weight-val').textContent = parseFloat(w).toFixed(1);
-      });
-
-      onValue(ref(db, 'petfeeder/status/trayWeight'), snap => {
-        const w = snap.val();
-        if (w === null) return;
-
-        const trayWeight = parseFloat(w);
-        $('tray-weight-val').textContent = trayWeight.toFixed(1);
-
-        if (trayWeight <= 10) {
-          $('tray-state-text').textContent = 'Khay trống';
-        } else {
-          $('tray-state-text').textContent = 'Còn thức ăn trên khay';
-        }
-      });
-
-      // ── Trạng thái thức ăn ──
-      onValue(ref(db, 'petfeeder/status/foodState'), snap => {
-        const s = snap.val();
-        if (s === 'PRESENT') {
-          $('food-dot').className = 'dot';
-          $('food-state-text').textContent = 'Còn thức ăn';
-          $('alert-empty').classList.remove('show');
-        } else if (s === 'EMPTY') {
-          $('food-dot').className = 'dot empty';
-          $('food-state-text').textContent = 'Hết thức ăn';
-          $('alert-empty').classList.add('show');
-        } else {
-          $('food-state-text').textContent = 'Chưa xác định';
-        }
-      });
-
-
-      // ── Load lịch cho ăn ──
-      onValue(ref(db, 'petfeeder/schedule'), snap => {
-        const data = snap.val();
-        if (!data) return;
-        if (data.feed0) {
-          $('time0').value = `${String(data.feed0.hour).padStart(2, '0')}:${String(data.feed0.minute).padStart(2, '0')}`;
-        }
-        if (data.feed1) {
-          $('time1').value = `${String(data.feed1.hour).padStart(2, '0')}:${String(data.feed1.minute).padStart(2, '0')}`;
-        }
-        $('schedule-display').textContent = `${$('time0').value || '--:--'} / ${$('time1').value || '--:--'}`;
-      });
-
-      // ── Lưu lịch ──
-      $('btn-save').addEventListener('click', async () => {
-        const t0 = $('time0').value, t1 = $('time1').value;
-        if (!t0 || !t1) {
-          $('save-status').textContent = 'Vui lòng chọn đủ 2 giờ';
-          $('save-status').style.color = 'var(--danger)';
-          return;
-        }
-        if (t0 === t1) {
-          $('save-status').textContent = 'Hai bữa không nên trùng giờ';
-          $('save-status').style.color = 'var(--danger)';
-          return;
-        }
-        const [h0, m0] = t0.split(':').map(Number);
-        const [h1, m1] = t1.split(':').map(Number);
-        $('btn-save').disabled = true;
-        $('save-status').textContent = 'Đang lưu...';
-        $('save-status').style.color = 'var(--muted)';
-        try {
-          await set(ref(db, 'petfeeder/schedule'), {
-            feed0: { hour: h0, minute: m0 },
-            feed1: { hour: h1, minute: m1 }
-          });
-          $('save-status').textContent = '✓ Đã lưu';
-          $('save-status').style.color = 'var(--accent)';
-          $('schedule-display').textContent = `${t0} / ${t1}`;
-        } catch (e) {
-          $('save-status').textContent = 'Lỗi!';
-          $('save-status').style.color = 'var(--danger)';
-          console.error('[FIREBASE] Write error:', e);
-        }
-        $('btn-save').disabled = false;
-      });
-
-      // ── Cho ăn thủ công ──
-      $('btn-feed').addEventListener('click', async () => {
-        $('btn-feed').disabled = true;
-        $('feeding-ind').classList.add('show');
-        try {
-          const grams = getManualFeedGrams();
-
-          if (!grams || grams <= 0) {
-            $('manual-feed-status').textContent = 'Chưa có số gram hợp lệ để cho ăn';
-            $('feeding-ind').classList.remove('show');
-            $('btn-feed').disabled = false;
-            updateManualFeedUI();
-            return;
-          }
-
-          await set(ref(db, 'petfeeder/command/feedNow'), {
-            id: Date.now(),
-            grams: grams,
-            status: 'pending',
-            source: 'web'
-          });
-
-          let tries = 0;
-          const check = setInterval(async () => {
-            const snap = await get(ref(db, 'petfeeder/command/feedNow/status'));
-            const status = snap.val();
-            const doneStatuses = [
-              'done',
-              'done_fallback',
-              'error_busy',
-              'error_invalid_grams',
-              'error'
-            ];
-
-            if (doneStatuses.includes(status) || tries++ > 60) {
-              clearInterval(check);
-              $('feeding-ind').classList.remove('show');
-
-              if (!doneStatuses.includes(status)) {
-                await set(ref(db, 'petfeeder/command/feedNow/status'), 'timeout');
-                $('manual-feed-status').textContent = 'Không nhận được phản hồi từ máy';
-              } else if (status === 'done' || status === 'done_fallback') {
-                $('manual-feed-status').textContent = `✓ Đã cho ăn ${grams.toFixed(1)}g`;
-              } else if (status === 'error_busy') {
-                $('manual-feed-status').textContent = 'Máy đang bận, vui lòng thử lại sau';
-              } else if (status === 'error_invalid_grams') {
-                $('manual-feed-status').textContent = 'Số gram không hợp lệ';
-              } else {
-                $('manual-feed-status').textContent = 'Không nhận được phản hồi từ máy';
-              }
-
-              updateManualFeedUI();
-            }
-          }, 500);
-        } catch (e) {
-          $('feeding-ind').classList.remove('show');
-          $('manual-feed-status').textContent = 'Lỗi khi gửi lệnh cho ăn';
-          updateManualFeedUI();
-          console.error('[FIREBASE] Manual feed error:', e);
-        }
-      });
-
-      // ── Trạng thái đang cho ăn ──
-      onValue(ref(db, 'petfeeder/status/isFeeding'), snap => {
-        const wasDeviceFeeding = deviceIsFeeding;
-        deviceIsFeeding = !!snap.val();
-
-        if (deviceIsFeeding) {
-          $('feeding-ind').classList.add('show');
-
-          // Khi bắt đầu một lần xả mới, reset thanh thực tế ăn về 0%
-          if (!wasDeviceFeeding) {
-            resetConsumedUIForNewMeal();
-          }
-        } else {
-          $('feeding-ind').classList.remove('show');
-        }
-
-        updateManualFeedUI();
-      });
-
-      // ── Lắng nghe lastDispensed từ Firebase ──
-      onValue(ref(db, 'petfeeder/status/lastDispensed'), snap => {
-        const d = snap.val();
-        if (!d || d.actual == null) return;
-
-        lastDispensedData = d;
-
-        const actual = Number(d.actual);
-        const target = d.target != null ? Number(d.target) : 0;
-
-        updateDispensedTargetPreview();
-
-        $('disp-actual').textContent = actual.toFixed(1) + ' g';
-        $('disp-time').textContent = d.time || '--:--';
-
-        const diffEl = $('disp-diff');
-
-        // Nếu target = 0 thì không nên báo "chính xác",
-        // vì đây thường là feedOnce / nút vật lý / dữ liệu cũ
-        if (!target || target <= 0) {
-          diffEl.textContent = 'Đã áp dụng khẩu phần — chờ lần xả tiếp theo';
-          diffEl.className = 'dispense-diff warn';
-          return;
-        }
-
-        const diff = actual - target;
-        const absDiff = Math.abs(diff).toFixed(1);
-
-        if (Math.abs(diff) <= 2) {
-          diffEl.textContent = `✓ Chính xác (lệch ${absDiff}g)`;
-          diffEl.className = 'dispense-diff ok';
-        } else if (diff > 0) {
-          diffEl.textContent = `▲ Xả dư ${absDiff}g`;
-          diffEl.className = 'dispense-diff warn';
-        } else {
-          diffEl.textContent = `▼ Xả thiếu ${absDiff}g`;
-          diffEl.className = 'dispense-diff warn';
-        }
-      });
-
-      // ── Đọc gramsPerMeal (khuyến nghị) ──
-      onValue(ref(db, 'petfeeder/config/gramsPerMeal'), snap => {
-        const g = snap.val();
-        gramsLoaded = true;
-
-        if (g && g > 0) {
-          currentRecommended = parseFloat(g);
-          $('cons-recommended').textContent = currentRecommended.toFixed(1) + ' g';
-          $('manual-feed-status').textContent = '';
-        } else {
-          currentRecommended = 0;
-          $('manual-feed-status').textContent = 'Chưa có khẩu phần trên Firebase';
-        }
-
-        updateDispensedTargetPreview();
-        updateManualFeedUI();
-      });
-
-      // ── Đọc lastMealConsumed + so sánh ──
-      onValue(ref(db, 'petfeeder/status/lastMealConsumed'), snap => {
-        const d = snap.val();
-        if (!d || d.consumed == null) return;
-
-        const consumed = parseFloat(d.consumed);
-        $('cons-actual').textContent = consumed.toFixed(1) + ' g';
-        $('consumed-section').style.display = 'block';
-
-        // Tính tỉ lệ (dùng gramsPerMeal làm mẫu)
-        const recommended = currentRecommended || consumed; // fallback
-        if (recommended <= 0) return;
-
-        const pct = (consumed / recommended) * 100;
-        const pctClamped = Math.min(pct, 120); // cap bar ở 120%
-
-        $('cons-bar').style.width = pctClamped + '%';
-        $('cons-pct').textContent = pct.toFixed(0) + '%';
-
-        // Màu bar + cảnh báo
-        const alertEl = $('cons-alert');
-        alertEl.classList.add('show');
-
-        if (pct < 50) {
-          $('cons-bar').style.background = '#e74c3c';
-          alertEl.className = 'consumed-alert show danger';
-          alertEl.textContent = '⚠️ Ăn rất ít (' + pct.toFixed(0) + '%) — kiểm tra sức khỏe thú cưng';
-        } else if (pct < 80) {
-          $('cons-bar').style.background = '#f39c12';
-          alertEl.className = 'consumed-alert show warn';
-          alertEl.textContent = '💬 Ăn chưa đủ khẩu phần (' + pct.toFixed(0) + '%)';
-        } else if (pct <= 110) {
-          $('cons-bar').style.background = '#2ecc71';
-          alertEl.className = 'consumed-alert show good';
-          alertEl.textContent = '✅ Ăn bình thường (' + pct.toFixed(0) + '%)';
-        } else {
-          $('cons-bar').style.background = '#95a5a6';
-          alertEl.className = 'consumed-alert show error';
-          alertEl.textContent = '❓ Tỉ lệ bất thường — có thể cân khay đang lệch';
-        }
-      });
-
-      // ── Nút Áp dụng cho máy ──
-      $('btn-apply').addEventListener('click', async () => {
-        const grams = window.lastPerMeal;
-        if (!grams || grams <= 0) return;
-
-        $('btn-apply').disabled = true;
-        $('apply-status').textContent = 'Đang ghi lên máy...';
-        $('apply-status').style.color = 'var(--muted)';
-
-        try {
-          await set(ref(db, 'petfeeder/config/gramsPerMeal'), grams);
-          $('apply-status').textContent = `✓ Đã áp dụng ${grams.toFixed(1)}g/bữa`;
-          $('apply-status').style.color = 'var(--accent)';
-        } catch (e) {
-          $('apply-status').textContent = 'Lỗi! Không ghi được';
-          $('apply-status').style.color = 'var(--danger)';
-          console.error('[FIREBASE] Apply error:', e);
-        }
-
-        $('btn-apply').disabled = false;
-      });
-
-    } // end setupApp()
-  </script>
-
-  <!-- Script phân tích (không cần Firebase) -->
+  <!-- MQTT qua WebSocket + biểu đồ -->
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+
+  <!-- Script phân tích khẩu phần (chạy cục bộ) -->
   <script>
     function onFoodTypeChange() {
       const sel = document.getElementById('food-type').value;
@@ -738,7 +315,7 @@
       window.lastPerMeal = perMeal;
       const manualStatus = document.getElementById('manual-feed-status');
       if (manualStatus) {
-        manualStatus.textContent = 'Khẩu phần mới vừa tính, hãy bấm “Áp dụng cho máy” để lưu lên Firebase';
+        manualStatus.textContent = 'Khẩu phần mới vừa tính, hãy bấm “Áp dụng cho máy” để gửi cấu hình xuống máy';
       }
       if (window.updateManualFeedUI) {
         window.updateManualFeedUI();

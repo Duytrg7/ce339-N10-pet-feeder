@@ -1,3 +1,4 @@
+// SV1 - Firmware: Trinh Minh Duy (23520393) - Servo xa theo gram
 #ifndef FEEDER_H
 #define FEEDER_H
 
