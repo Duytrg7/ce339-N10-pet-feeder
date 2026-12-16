@@ -1,3 +1,6 @@
+// Bản cho wokwi.com: bật chế độ mô phỏng (Wi-Fi Wokwi-GUEST, không RTC, hệ số cân Wokwi, giả lập khối lượng)
+#define WOKWI_SIM
+
 #include "BuzzerService.h"
 #include <esp_arduino_version.h>
 

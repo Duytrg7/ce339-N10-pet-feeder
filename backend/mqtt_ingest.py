@@ -65,7 +65,7 @@ def _on_message(client, userdata, msg):
 
 def start() -> mqtt.Client:
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
-                         client_id=f"n07-backend-{int(time.time()) % 100000}")
+                         client_id=f"n10-backend-{int(time.time()) % 100000}")
     if MQTT_USER:
         client.username_pw_set(MQTT_USER, MQTT_PASS)
     client.on_connect = _on_connect

@@ -4,7 +4,8 @@ const float Feeder::OVERSHOOT_MARGIN = 1.00f;
 
 Feeder::Feeder(int pin, int openAngle, int closeAngle)
     : servoPin(pin), openAngle(openAngle), closeAngle(closeAngle),
-      feeding(false), openTime(0), closeTime(0), step(IDLE),
+      feeding(false), gateIsOpen(false), gateOpenedAt(0), gateOpenAccumMs(0),
+      openTime(0), closeTime(0), step(IDLE),
       targetGrams(0), initialWeight(-1), dispensed(0),
       dispenseStart(0), settleStart(0), mode(MODE_TIMED), closeHitCount(0),
       pulseStart(0), currentPulseDuration(0), pulseCount(0)
@@ -25,7 +26,7 @@ void Feeder::feedOnce()
    if (feeding)
       return;
    mode = MODE_TIMED;
-   servo.write(openAngle);
+   openGate();
    openTime = millis();
    step = OPENING_TIMED;
    feeding = true;
@@ -61,7 +62,7 @@ void Feeder::startPulse(uint32_t now)
 
    currentPulseDuration = choosePulseDuration(remaining);
 
-   servo.write(openAngle);
+   openGate();
    pulseStart = now;
    pulseCount++;
    step = PULSE_OPEN;
@@ -112,7 +113,7 @@ void Feeder::update(float hopperWeight)
    case OPENING_TIMED:
       if (now - openTime >= OPEN_DURATION)
       {
-         servo.write(closeAngle);
+         closeGate();
          closeTime = now;
          step = CLOSING_TIMED;
          Serial.println("[FEEDER] feedOnce: Closing");
@@ -135,7 +136,7 @@ void Feeder::update(float hopperWeight)
       if (now - dispenseStart >= DISPENSE_TIMEOUT || pulseCount > MAX_PULSES)
       {
          Serial.println("[FEEDER] TIMEOUT/MAX PULSE! Đóng khẩn cấp");
-         servo.write(closeAngle);
+         closeGate();
          settleStart = now;
          step = SETTLING;
          break;
@@ -144,7 +145,7 @@ void Feeder::update(float hopperWeight)
       // Hết thời gian mở của 1 nhịp → đóng lại
       if (now - pulseStart >= currentPulseDuration)
       {
-         servo.write(closeAngle);
+         closeGate();
          settleStart = now;
          step = PULSE_SETTLE;
 
@@ -159,7 +160,7 @@ void Feeder::update(float hopperWeight)
       if (now - dispenseStart >= DISPENSE_TIMEOUT || pulseCount > MAX_PULSES)
       {
          Serial.println("[FEEDER] TIMEOUT/MAX PULSE during settle! Finish");
-         servo.write(closeAngle);
+         closeGate();
          settleStart = now;
          step = SETTLING;
          break;
@@ -186,7 +187,7 @@ void Feeder::update(float hopperWeight)
       // Đạt ngưỡng thì kết thúc
       if (dispensed >= targetGrams * OVERSHOOT_MARGIN)
       {
-         servo.write(closeAngle);
+         closeGate();
          settleStart = now;
          step = SETTLING;
 
@@ -229,6 +230,34 @@ void Feeder::update(float hopperWeight)
    default:
       break;
    }
+}
+
+void Feeder::openGate()
+{
+   servo.write(openAngle);
+   if (!gateIsOpen)
+   {
+      gateOpenedAt = millis();
+      gateIsOpen = true;
+   }
+}
+
+void Feeder::closeGate()
+{
+   servo.write(closeAngle);
+   if (gateIsOpen)
+   {
+      gateOpenAccumMs = gateOpenAccumMs + (millis() - gateOpenedAt);
+      gateIsOpen = false;
+   }
+}
+
+uint32_t Feeder::gateOpenTotalMs()
+{
+   uint32_t total = gateOpenAccumMs;
+   if (gateIsOpen)
+      total += millis() - gateOpenedAt;
+   return total;
 }
 
 bool Feeder::isFeeding()

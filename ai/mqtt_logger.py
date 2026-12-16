@@ -42,7 +42,7 @@ class MetricsLogger:
         self.dispense_path = os.path.join(data_dir, "dispense_accuracy.csv")
         self.event_path = os.path.join(data_dir, "event_log.csv")
 
-        self._init_csv(self.telemetry_path, ["recv_ts_s", "device_ts", "hopper_g", "tray_g"])
+        self._init_csv(self.telemetry_path, ["recv_ts_s", "device_ts", "hopper_g", "tray_g", "uptime_ms", "queued"])
         self._init_csv(self.latency_path, ["cmd_id", "sent_ts_s", "ack_ts_s", "latency_s", "action", "grams"])
         self._init_csv(self.dispense_path, ["run_id", "target_g", "actual_g", "error_pct", "ts_s"])
         self._init_csv(self.event_path, ["recv_ts_s", "type", "raw_json"])
@@ -79,7 +79,8 @@ class MetricsLogger:
             self.last_tray_g = data.get("tray_g")
             self._append_row(
                 self.telemetry_path,
-                [round(now, 4), data.get("ts", ""), data.get("hopper_g", ""), data.get("tray_g", "")],
+                [round(now, 4), data.get("ts", ""), data.get("hopper_g", ""), data.get("tray_g", ""),
+                 data.get("uptime_ms", ""), 1 if data.get("queued") else 0],
             )
             print(f"[TELEMETRY] hopper={data.get('hopper_g')}g | tray={data.get('tray_g')}g")
 
@@ -108,14 +109,16 @@ class MetricsLogger:
             self._append_row(self.event_path, [round(now, 4), ev_type, payload_str])
             print(f"[EVENT] type={ev_type} | {payload_str}")
 
-            # Neu firmware gui event "feed" co kem target_g va actual_g thi ghi luon sai so xa
-            if ev_type == "feed" and "target_g" in data and "actual_g" in data:
+            # Event "feed" (docs/mqtt-payload.md): target_g + dispensed_g -> sai so xa
+            # (chap nhan ca "actual_g" cua ban cu). Bo qua lan xa hen gio (target_g = 0).
+            actual = data.get("dispensed_g", data.get("actual_g"))
+            if ev_type == "feed" and actual is not None and float(data.get("target_g") or 0) > 0:
                 target_g = float(data["target_g"])
-                actual_g = float(data["actual_g"])
-                err_pct = ((actual_g - target_g) / target_g * 100.0) if target_g > 0 else 0.0
+                actual_g = float(actual)
+                err_pct = (actual_g - target_g) / target_g * 100.0
                 self._append_row(
                     self.dispense_path,
-                    [data.get("id", ""), target_g, actual_g, round(err_pct, 2), round(now, 4)],
+                    [data.get("meal_id", ""), target_g, actual_g, round(err_pct, 2), round(now, 4)],
                 )
 
 

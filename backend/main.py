@@ -97,7 +97,7 @@ def export_csv(table: str, hours: float | None = Query(None, gt=0),
             local = [time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r[c])) if r[c] else ""
                      for c in ts_cols]
             writer.writerow([r[f] if not isinstance(r[f], dict) else str(r[f]) for f in fields] + local)
-    name = f"n07_{table}_{time.strftime('%Y%m%d_%H%M%S')}.csv"
+    name = f"n10_{table}_{time.strftime('%Y%m%d_%H%M%S')}.csv"
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{name}"'})
 

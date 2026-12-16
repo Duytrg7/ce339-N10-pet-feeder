@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS telemetry (
     ts_recv   REAL NOT NULL,          -- giờ backend nhận (dùng đo chu kỳ)
     ts_dev    REAL,                   -- giờ ESP32 (NTP)
     hopper_g  REAL,
-    tray_g    REAL
+    tray_g    REAL,
+    uptime_ms REAL,                   -- đồng hồ chạy của ESP32 (dùng đo chu kỳ)
+    queued    INTEGER DEFAULT 0       -- 1 = bản tin gửi bù sau khi mất mạng
 );
 CREATE INDEX IF NOT EXISTS idx_tel ON telemetry(device, ts_recv);
 
@@ -85,6 +87,13 @@ def _write(sql: str, params=()):
 def init_db() -> None:
     with _conn() as c:
         c.executescript(SCHEMA)
+        # Nâng cấp DB tạo từ bản cũ (chưa có cột uptime_ms / queued)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(telemetry)")}
+        if "uptime_ms" not in cols:
+            c.execute("ALTER TABLE telemetry ADD COLUMN uptime_ms REAL")
+        if "queued" not in cols:
+            c.execute("ALTER TABLE telemetry ADD COLUMN queued INTEGER DEFAULT 0")
+        c.commit()
 
 
 def _num(v):
@@ -97,8 +106,10 @@ def _num(v):
 # ───────────── Ghi ─────────────
 
 def save_telemetry(device: str, p: dict, now: float) -> None:
-    _write("INSERT INTO telemetry (device, ts_recv, ts_dev, hopper_g, tray_g) VALUES (?,?,?,?,?)",
-           (device, now, _num(p.get("ts")), _num(p.get("hopper_g")), _num(p.get("tray_g"))))
+    _write("INSERT INTO telemetry (device, ts_recv, ts_dev, hopper_g, tray_g, uptime_ms, queued) "
+           "VALUES (?,?,?,?,?,?,?)",
+           (device, now, _num(p.get("ts")), _num(p.get("hopper_g")), _num(p.get("tray_g")),
+            _num(p.get("uptime_ms")), 1 if p.get("queued") else 0))
 
 
 def save_event(device: str, p: dict, now: float) -> None:
@@ -197,8 +208,18 @@ def _summary(values: list[float]) -> dict:
 def stats(t_from: float, t_to: float, period_s: float, device: str | None = None) -> dict:
     """Số liệu cho bảng 'Chỉ tiêu đo' trong README."""
     tel = query("telemetry", t_from, t_to, 1_000_000, device)
-    intervals = [b["ts_recv"] - a["ts_recv"]
-                 for a, b in zip(tel, tel[1:]) if a["device"] == b["device"]]
+    # Chu kỳ tính theo đồng hồ của ESP32 (uptime_ms), không theo giờ backend nhận:
+    # - mô phỏng Wokwi chạy chậm hơn thời gian thực → giờ nhận bị giãn ra
+    # - bản tin gửi bù (queued) tới dồn một lúc nhưng uptime_ms vẫn đúng lúc tạo
+    # Hiệu ≤ 0 nghĩa là ESP32 vừa khởi động lại → bỏ qua.
+    def _interval(a, b):
+        if a.get("uptime_ms") is not None and b.get("uptime_ms") is not None:
+            d = (b["uptime_ms"] - a["uptime_ms"]) / 1000.0
+            return d if d > 0 else None
+        return b["ts_recv"] - a["ts_recv"]
+
+    intervals = [d for a, b in zip(tel, tel[1:])
+                 if a["device"] == b["device"] and (d := _interval(a, b)) is not None]
     # bỏ khoảng mất kết nối (> 3 chu kỳ) khỏi thống kê chu kỳ, đếm riêng
     gaps = [d for d in intervals if d > 3 * period_s]
     normal = [d for d in intervals if d <= 3 * period_s]
@@ -208,6 +229,8 @@ def stats(t_from: float, t_to: float, period_s: float, device: str | None = None
         per["max_deviation_pct"] = max(abs(d - period_s) for d in normal) / period_s * 100
         per["target_s"] = period_s
     per["gaps"] = len(gaps)
+    per["basis"] = "uptime_ms" if any(r.get("uptime_ms") is not None for r in tel) else "ts_recv"
+    per["queued_samples"] = sum(1 for r in tel if r.get("queued"))
 
     cmds = query("commands", t_from, t_to, 1_000_000, device)
     lat_ack = [(c["ts_ack"] - c["ts_cmd"]) * 1000 for c in cmds if c["ts_ack"] and c["ts_cmd"]]

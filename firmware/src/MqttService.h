@@ -12,13 +12,15 @@
    Toàn bộ giao tiếp MQTT của máy cho ăn.
    Topic gốc: ce339/<group>/feeder/<deviceId>/
 
-     telemetry  ESP → (10 s/lần)      khối lượng hộp, khay, trạng thái
-     state      ESP → (retained)      đang xả, bữa gần nhất, lịch, gram/bữa
+   Định dạng payload theo hợp đồng chung của nhóm: docs/mqtt-payload.md
+
+     telemetry  ESP → (10 s/lần)      hopper_g, tray_g, food_state, feeding
+     state      ESP → (retained)      feeding, food_state, low_food, grams_per_meal, schedule[]
      status     ESP → (retained, LWT) "online" / "offline"
-     event      ESP →                 dispensed, meal_consumed, food_state
-     ack        ESP →                 phản hồi lệnh cmd (kèm id để đo độ trễ)
+     event      ESP →                 feed, meal_consumed, low_food, anomaly
+     ack        ESP →                 {"id":17,"result":"accepted"} ... {"result":"done","dispensed_g":19.6}
      cmd        → ESP                 {"id":17,"action":"feed","grams":20}
-     config     → ESP (retained)      {"feed0":{"h":7,"m":30},"feed1":{...},"gramsPerMeal":25}
+     config     → ESP (retained)      {"grams_per_meal":25,"schedule":[{"h":7,"m":0}],"low_food_g":100,"low_food_hyst_g":20}
 
    Lệnh và cấu hình nhận trong callback chỉ được LƯU LẠI;
    main.cpp lấy ra bằng takeFeedCommand() / takeConfig() và xử lý trong loop().
@@ -39,22 +41,32 @@ struct FeedCommand
     float grams;
 };
 
+#define CONFIG_MAX_FEEDS 2 // bằng MAX_FEEDS trong FeedSchedule.h
+
 struct FeederConfig
 {
-    bool hasFeed0;
-    int h0, m0;
-    bool hasFeed1;
-    int h1, m1;
+    bool hasSchedule;                // có mảng "schedule" (hoặc feed0/feed1 kiểu cũ)
+    uint8_t feedCount;               // số phần tử hợp lệ trong schedule
+    int h[CONFIG_MAX_FEEDS];
+    int m[CONFIG_MAX_FEEDS];
     bool hasGrams;
     float gramsPerMeal;
+    bool hasLowFood;                 // ngưỡng cảnh báo sắp hết thức ăn
+    float lowFoodG;
+    bool hasLowFoodHyst;
+    float lowFoodHystG;
 };
 
 struct FeederState
 {
     bool feeding;
-    const char *lastFed; // "HH:MM" hoặc "" nếu chưa có
+    const char *foodState;  // "PRESENT" / "EMPTY" / "UNKNOWN"
+    bool lowFood;           // đang trong trạng thái cảnh báo sắp hết
     float gramsPerMeal;
-    int h0, m0, h1, m1; // -1 nếu chưa đặt
+    int h0, m0, h1, m1;     // -1 nếu chưa đặt
+    const char *lastFed;    // "HH:MM" hoặc ""
+    float lowFoodG;
+    float lowFoodHystG;
 };
 
 class MqttService
@@ -72,10 +84,14 @@ public:
 
     bool publishTelemetry(float hopperG, float trayG, const char *foodState, bool feeding);
     bool publishState(const FeederState &s);
-    bool publishAck(uint32_t id, const char *status);
-    bool publishDispensed(const char *mealId, float targetG, float actualG, float trayBefore, int h, int m);
-    bool publishMealConsumed(const char *mealId, float consumed, float trayAfter, int h, int m);
-    bool publishFoodState(const char *where, const char *state);
+    // dispensedG < 0: không kèm trường dispensed_g
+    bool publishAck(uint32_t id, const char *result, float dispensedG = -1.0f);
+    bool publishFeed(const char *mealId, const char *source, float targetG, float dispensedG,
+                     float trayBeforeG, int h, int m);
+    bool publishMealConsumed(const char *mealId, float consumedG, float trayAfterG, int h, int m);
+    bool publishLowFood(bool active, float hopperG, float lowThresholdG);
+    bool publishAnomaly(const char *mealId, float consumedG, float z, float threshold,
+                        float meanG, float stdG, uint8_t samples);
 
     // Trả true nếu có lệnh/cấu hình mới (mỗi lệnh chỉ lấy ra 1 lần)
     bool takeFeedCommand(FeedCommand &out);

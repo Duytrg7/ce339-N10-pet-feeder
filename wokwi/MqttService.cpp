@@ -1,3 +1,6 @@
+// Bản cho wokwi.com: bật chế độ mô phỏng (Wi-Fi Wokwi-GUEST, không RTC, hệ số cân Wokwi, giả lập khối lượng)
+#define WOKWI_SIM
+
 #include "MqttService.h"
 #include <time.h>
 
@@ -10,7 +13,7 @@ MqttService::MqttService()
 {
     base[0] = '\0';
     pendingCmd = {0, 0.0f};
-    pendingCfg = {false, -1, -1, false, -1, -1, false, 0.0f};
+    pendingCfg = {};
 }
 
 void MqttService::begin(const char *h, uint16_t p,
@@ -40,7 +43,13 @@ void MqttService::begin(const char *h, uint16_t p,
     client.setServer(host, port);
     client.setCallback(staticCallback);
     client.setBufferSize(512); // mặc định 256 byte, không đủ cho JSON state
+#ifdef WOKWI_SIM
+    // Wokwi chạy chậm hơn thời gian thực (~55–60%): keep-alive 15 s dễ bị broker
+    // tính quá hạn theo đồng hồ thật → tăng lên 30 s cho bản mô phỏng.
+    client.setKeepAlive(30);
+#else
     client.setKeepAlive(15);   // broker báo offline (LWT) sau ~1,5 × 15 s mất kết nối
+#endif
     client.setSocketTimeout(5);
 
     Serial.printf("[MQTT] Base topic: %s\n", base);
@@ -222,7 +231,7 @@ bool MqttService::publishTelemetry(float hopperG, float trayG, const char *foodS
     addTimestamp(doc);
     doc["hopper_g"] = serialized(String(hopperG, 1));
     doc["tray_g"] = serialized(String(trayG, 1));
-    doc["food"] = foodState;
+    doc["food_state"] = foodState;
     doc["feeding"] = feeding;
     doc["rssi"] = WiFi.RSSI();
     return publishJson(tTelemetry, doc, false, true, Q_TELEMETRY);
@@ -233,66 +242,100 @@ bool MqttService::publishState(const FeederState &s)
     JsonDocument doc;
     addTimestamp(doc);
     doc["feeding"] = s.feeding;
-    doc["lastFed"] = s.lastFed;
-    doc["gramsPerMeal"] = serialized(String(s.gramsPerMeal, 1));
-    JsonObject f0 = doc["feed0"].to<JsonObject>();
-    f0["h"] = s.h0;
-    f0["m"] = s.m0;
-    JsonObject f1 = doc["feed1"].to<JsonObject>();
-    f1["h"] = s.h1;
-    f1["m"] = s.m1;
+    doc["food_state"] = s.foodState;
+    doc["low_food"] = s.lowFood;
+    doc["grams_per_meal"] = serialized(String(s.gramsPerMeal, 1));
+    JsonArray sch = doc["schedule"].to<JsonArray>();
+    if (s.h0 >= 0 && s.m0 >= 0)
+    {
+        JsonObject f = sch.add<JsonObject>();
+        f["h"] = s.h0;
+        f["m"] = s.m0;
+    }
+    if (s.h1 >= 0 && s.m1 >= 0)
+    {
+        JsonObject f = sch.add<JsonObject>();
+        f["h"] = s.h1;
+        f["m"] = s.m1;
+    }
+    doc["last_fed"] = s.lastFed;
+    doc["low_food_g"] = serialized(String(s.lowFoodG, 1));
+    doc["low_food_hyst_g"] = serialized(String(s.lowFoodHystG, 1));
     return publishJson(tState, doc, true);
 }
 
-bool MqttService::publishAck(uint32_t id, const char *status)
+bool MqttService::publishAck(uint32_t id, const char *result, float dispensedG)
 {
     JsonDocument doc;
     doc["id"] = id;
-    doc["status"] = status;
+    doc["result"] = result;
+    if (dispensedG >= 0.0f)
+        doc["dispensed_g"] = serialized(String(dispensedG, 1));
     doc["uptime_ms"] = millis();
     bool ok = publishJson(tAck, doc);
-    Serial.printf("[MQTT] ack id=%lu status=%s%s\n", (unsigned long)id, status,
+    Serial.printf("[MQTT] ack id=%lu result=%s%s\n", (unsigned long)id, result,
                   ok ? "" : " (KHÔNG gửi được: mất kết nối)");
     return ok;
 }
 
-bool MqttService::publishDispensed(const char *mealId, float targetG, float actualG,
-                                   float trayBefore, int h, int m)
+static void addHM(JsonDocument &doc, int h, int m)
+{
+    char hm[6];
+    snprintf(hm, sizeof(hm), "%02d:%02d", h, m);
+    doc["time"] = hm;
+}
+
+bool MqttService::publishFeed(const char *mealId, const char *source, float targetG, float dispensedG,
+                              float trayBeforeG, int h, int m)
 {
     JsonDocument doc;
     addTimestamp(doc);
-    char hm[6];
-    snprintf(hm, sizeof(hm), "%02d:%02d", h, m);
-    doc["type"] = "dispensed";
-    doc["mealId"] = mealId;
-    doc["time"] = hm;
+    doc["type"] = "feed";
+    doc["meal_id"] = mealId;
+    doc["source"] = source;
+    addHM(doc, h, m);
     doc["target_g"] = serialized(String(targetG, 1));
-    doc["actual_g"] = serialized(String(actualG, 1));
-    doc["trayBefore_g"] = serialized(String(trayBefore, 1));
+    doc["dispensed_g"] = serialized(String(dispensedG, 1));
+    doc["tray_before_g"] = serialized(String(trayBeforeG, 1));
     return publishJson(tEvent, doc, false, true, Q_EVENT);
 }
 
-bool MqttService::publishMealConsumed(const char *mealId, float consumed, float trayAfter, int h, int m)
+bool MqttService::publishMealConsumed(const char *mealId, float consumedG, float trayAfterG, int h, int m)
 {
     JsonDocument doc;
     addTimestamp(doc);
-    char hm[6];
-    snprintf(hm, sizeof(hm), "%02d:%02d", h, m);
     doc["type"] = "meal_consumed";
-    doc["mealId"] = mealId;
-    doc["time"] = hm;
-    doc["consumed_g"] = serialized(String(consumed, 1));
-    doc["trayAfter_g"] = serialized(String(trayAfter, 1));
+    doc["meal_id"] = mealId;
+    addHM(doc, h, m);
+    doc["consumed_g"] = serialized(String(consumedG, 1));
+    doc["tray_after_g"] = serialized(String(trayAfterG, 1));
     return publishJson(tEvent, doc, false, true, Q_EVENT);
 }
 
-bool MqttService::publishFoodState(const char *where, const char *state)
+bool MqttService::publishLowFood(bool active, float hopperG, float lowThresholdG)
 {
     JsonDocument doc;
     addTimestamp(doc);
-    doc["type"] = "food_state";
-    doc["where"] = where;
-    doc["state"] = state;
+    doc["type"] = "low_food";
+    doc["active"] = active;
+    doc["hopper_g"] = serialized(String(hopperG, 1));
+    doc["threshold_g"] = serialized(String(lowThresholdG, 1));
+    return publishJson(tEvent, doc, false, true, Q_EVENT);
+}
+
+bool MqttService::publishAnomaly(const char *mealId, float consumedG, float z, float threshold,
+                                 float meanG, float stdG, uint8_t samples)
+{
+    JsonDocument doc;
+    addTimestamp(doc);
+    doc["type"] = "anomaly";
+    doc["meal_id"] = mealId;
+    doc["consumed_g"] = serialized(String(consumedG, 1));
+    doc["z"] = serialized(String(z, 2));
+    doc["threshold"] = serialized(String(threshold, 2));
+    doc["mean_g"] = serialized(String(meanG, 1));
+    doc["std_g"] = serialized(String(stdG, 1));
+    doc["samples"] = samples;
     return publishJson(tEvent, doc, false, true, Q_EVENT);
 }
 
@@ -348,23 +391,46 @@ void MqttService::handleMessage(char *topic, byte *payload, unsigned int length)
             return;
         }
 
-        FeederConfig c = {false, -1, -1, false, -1, -1, false, 0.0f};
-        if (doc["feed0"].is<JsonObject>())
+        FeederConfig c = {};
+
+        // schedule: mảng [{"h":7,"m":0}, ...] (hợp đồng) hoặc feed0/feed1 (kiểu cũ)
+        if (doc["schedule"].is<JsonArray>())
         {
-            c.hasFeed0 = true;
-            c.h0 = doc["feed0"]["h"] | -1;
-            c.m0 = doc["feed0"]["m"] | -1;
+            c.hasSchedule = true;
+            for (JsonObject f : doc["schedule"].as<JsonArray>())
+            {
+                if (c.feedCount >= CONFIG_MAX_FEEDS)
+                    break;
+                c.h[c.feedCount] = f["h"] | -1;
+                c.m[c.feedCount] = f["m"] | -1;
+                c.feedCount++;
+            }
         }
-        if (doc["feed1"].is<JsonObject>())
+        else if (doc["feed0"].is<JsonObject>() || doc["feed1"].is<JsonObject>())
         {
-            c.hasFeed1 = true;
-            c.h1 = doc["feed1"]["h"] | -1;
-            c.m1 = doc["feed1"]["m"] | -1;
+            c.hasSchedule = true;
+            c.feedCount = 2;
+            c.h[0] = doc["feed0"]["h"] | -1;
+            c.m[0] = doc["feed0"]["m"] | -1;
+            c.h[1] = doc["feed1"]["h"] | -1;
+            c.m[1] = doc["feed1"]["m"] | -1;
         }
-        if (!doc["gramsPerMeal"].isNull())
+
+        JsonVariant g = doc["grams_per_meal"].isNull() ? doc["gramsPerMeal"] : doc["grams_per_meal"];
+        if (!g.isNull())
         {
             c.hasGrams = true;
-            c.gramsPerMeal = doc["gramsPerMeal"] | 0.0f;
+            c.gramsPerMeal = g | 0.0f;
+        }
+        if (!doc["low_food_g"].isNull())
+        {
+            c.hasLowFood = true;
+            c.lowFoodG = doc["low_food_g"] | 0.0f;
+        }
+        if (!doc["low_food_hyst_g"].isNull())
+        {
+            c.hasLowFoodHyst = true;
+            c.lowFoodHystG = doc["low_food_hyst_g"] | 0.0f;
         }
 
         pendingCfg = c;
