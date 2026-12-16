@@ -1,3 +1,4 @@
+// SV1 - Firmware: Trinh Minh Duy (23520393) - Servo xa theo gram
 #ifndef FEEDER_H
 #define FEEDER_H
 
@@ -25,6 +26,10 @@ public:
    bool isFeeding();
    float getDispensed(); // Gram thực tế đã xả trong lần gần nhất
 
+   // Tổng thời gian cửa xả đã mở từ lúc khởi động (ms), tính cả lần đang mở.
+   // Dùng cho chế độ giả lập khối lượng trên Wokwi: lượng rơi = lưu lượng × thời gian mở.
+   uint32_t gateOpenTotalMs();
+
 private:
    Servo servo;
    int servoPin;
@@ -32,6 +37,13 @@ private:
    int closeAngle;
 
    bool feeding;
+
+   // ── Theo dõi thời gian mở cửa ──
+   volatile bool gateIsOpen;
+   volatile uint32_t gateOpenedAt;
+   volatile uint32_t gateOpenAccumMs;
+   void openGate();
+   void closeGate();
 
    // ── Chế độ hẹn giờ ──
    uint32_t openTime;

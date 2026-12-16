@@ -133,7 +133,7 @@ def on_message(c, userdata, msg):
             publish_state()
 
 
-client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"n07-sim-{args.device}-{random.randint(0, 9999)}")
+client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"n10-sim-{args.device}-{random.randint(0, 9999)}")
 client.will_set(f"{BASE}/status", "offline", qos=1, retain=True)
 client.on_connect = on_connect
 client.on_message = on_message

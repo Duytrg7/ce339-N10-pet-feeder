@@ -31,7 +31,7 @@
 
   // ───────── Kết nối MQTT ─────────
   const client = mqtt.connect(CFG.BROKER_WS, {
-    clientId: `n07-dash-${Math.random().toString(16).slice(2, 10)}`,
+    clientId: `n10-dash-${Math.random().toString(16).slice(2, 10)}`,
     clean: true, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 30,
   });
 

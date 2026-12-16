@@ -98,19 +98,19 @@ Tiền tố bắt buộc: `ce339/N10/`
 ## Phạm vi thực hiện
 
 ### Bắt buộc
-- [ ] Đọc 2 load cell bằng task FreeRTOS, lọc trung vị/EMA
-- [ ] Gửi telemetry MQTT (JSON) mỗi 10 s
-- [ ] Dashboard: biểu đồ khối lượng, nút cho ăn X gram, chỉnh lịch
-- [ ] Cho ăn theo lịch NTP, xả theo gram có vòng kín bằng cân
-- [x] Cảnh báo sắp hết thức ăn có hysteresis *(SV4 đã hoàn thiện `FoodAlertService`, pass unit test C++17 & mô phỏng nhiễu 110 mẫu; chờ ghép vào `main.cpp`)*
-- [x] **AI:** z-score trượt trên lượng ăn mỗi bữa, chạy trên ESP32, phát hiện bỏ ăn bất thường *(SV4 đã hoàn thiện `AnomalyDetector`, pass unit test C++17 & kịch bản 62 bữa ăn; chờ ghép vào `main.cpp`)*
+- [x] Đọc 2 load cell bằng task FreeRTOS (`ScaleTask`, core 0), lọc trung vị 5 mẫu + EMA
+- [x] Gửi telemetry MQTT (JSON) mỗi 10 s
+- [x] Dashboard: biểu đồ khối lượng, nút cho ăn X gram, chỉnh lịch
+- [x] Cho ăn theo lịch NTP, xả theo gram có vòng kín bằng cân
+- [x] Cảnh báo sắp hết thức ăn có hysteresis *(`FoodAlertService`, đã ghép vào `main.cpp`: event `low_food`, ngưỡng đổi qua `config`)*
+- [x] **AI:** z-score trượt trên lượng ăn mỗi bữa, chạy trên ESP32, phát hiện bỏ ăn bất thường *(`AnomalyDetector`, đã ghép vào `main.cpp`: event `anomaly` sau mỗi `meal_consumed`, lịch sử lưu NVS)*
 
 ### Mở rộng
-- [ ] Online/offline bằng LWT + retained
-- [ ] Nhận cấu hình qua topic `config`, lưu NVS, khôi phục sau `ESP.restart()`
-- [ ] Lưu lịch sử bữa ăn vào SQLite qua backend TH4
-- [ ] Mất Wi-Fi thì lưu tạm, có mạng thì gửi bù
-- [ ] Chống dội nút nhấn
+- [x] Online/offline bằng LWT + retained
+- [x] Nhận cấu hình qua topic `config`, lưu NVS, khôi phục sau `ESP.restart()`
+- [x] Lưu lịch sử bữa ăn vào SQLite qua backend TH4
+- [x] Mất Wi-Fi thì lưu tạm, có mạng thì gửi bù
+- [x] Chống dội nút nhấn
 
 ---
 
@@ -439,6 +439,18 @@ Thư mục [`wokwi/`](wokwi/) chứa sẵn đúng bộ file wokwi.com cần: `sk
 
 Link dự án: _[điền link Wokwi]_
 
+**Kịch bản demo trên Wokwi** (gõ lệnh vào ô nhập của Serial Monitor):
+
+| Muốn thấy | Làm |
+|---|---|
+| Xả theo gram | Gửi `config` có `grams_per_meal`, bấm nút FEED hoặc gửi `cmd`. Hộp ảo giảm, khay ảo tăng |
+| Lượng ăn + z-score | Mỗi bữa thú ăn 90% khẩu phần. Sau 5 bữa z-score bắt đầu chấm điểm |
+| Phát hiện bỏ ăn | `eat 20` rồi cho ăn thêm 1 bữa → event `anomaly` (z ≈ −8). `eat 90` để trở lại bình thường |
+| Cảnh báo sắp hết | `stock 110` rồi cho ăn 1 bữa → hộp < 100 g → event `low_food` `active:true`. `stock 1000` → `active:false` |
+| Gửi bù | `net_off`, chờ khoảng 1 phút, `net_on` |
+
+Để thanh trượt của cả hai load cell ở **0**: khối lượng hộp và khay do firmware giả lập (tồn kho ảo mặc định 1000 g).
+
 ### Firmware
 1. Cài **VS Code + PlatformIO IDE** (xem [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)).
 2. Trong VS Code: **File → Open Folder** → chọn thư mục `firmware/`. PlatformIO sẽ tự tải thư viện ở lần mở đầu tiên.
@@ -566,6 +578,9 @@ Theo quy định **vùng XANH** của môn học:
 | `firmware/src/TimeService.*`, `FeedSchedule.h`: ưu tiên NTP, bản Wokwi, getter lịch | Claude (Anthropic) | Sửa từ code cũ của nhóm | _[tên SV]_ |
 | `firmware/diagram.json`, `wokwi.toml`, `platformio.ini` | Claude (Anthropic) | Sinh toàn bộ | _[tên SV]_ |
 | `README.md`, `docs/design.md` | Claude (Anthropic) | Sinh bản nháp, nhóm chỉnh sửa | _[tên SV]_ |
+| `ScaleTask` (task FreeRTOS đọc cân, giả lập khối lượng Wokwi), lọc trung vị/EMA trong `WeightSensor`, theo dõi thời gian mở cửa trong `Feeder` | Claude (Anthropic) | Sinh toàn bộ / sửa từ code cũ | _[tên SV]_ |
+| `MqttService` theo `docs/mqtt-payload.md`; ghép `FoodAlertService` + `AnomalyDetector` vào `main.cpp`; lưu lịch sử z-score vào NVS | Claude (Anthropic) | Sửa từ code của nhóm | _[tên SV]_ |
+| `backend/db.py`, `ai/mqtt_logger.py`, `ai/evaluate_metrics.py`: tính chu kỳ theo `uptime_ms` | Claude (Anthropic) | Sửa từ code của nhóm | _[tên SV]_ |
 | Module C++ `AnomalyDetector` (Sliding Z-score cho ESP32) | Gemini | Sinh khung code, công thức & unit test | Đặng Quang Huy |
 | Module C++ `FoodAlertService` (Hysteresis + Debounce) | Gemini | Sinh khung code & unit test trạng thái | Đặng Quang Huy |
 | Bộ script Python mô phỏng & đo chỉ tiêu (`ai/*.py`) | Gemini | Sinh script mô phỏng, MQTT logger & tổng hợp CSV | Đặng Quang Huy |

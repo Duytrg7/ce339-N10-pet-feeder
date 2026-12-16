@@ -1,10 +1,17 @@
+// Bản cho wokwi.com: bật chế độ mô phỏng (Wi-Fi Wokwi-GUEST, không RTC, hệ số cân Wokwi, giả lập khối lượng)
+#define WOKWI_SIM
+
+// Bản cho wokwi.com: bật chế độ mô phỏng (Wi-Fi Wokwi-GUEST, không RTC, hệ số cân Wokwi, giả lập khối lượng)
+#define WOKWI_SIM
+
 #include "WeightSensor.h"
 #include <math.h>
 
 WeightSensor::WeightSensor(const char *name, int dout, int sck, float calibFactor)
     : name(name), doutPin(dout), sckPin(sck), calibFactor(calibFactor),
       weight(0.0f), offset(0),
-      foodState(FOOD_UNKNOWN), emptyWarned(false)
+      foodState(FOOD_UNKNOWN), emptyWarned(false),
+      emaReady(false), lastMedian(0.0f), simOffset(0.0f)
 {
 }
 
@@ -22,6 +29,13 @@ void WeightSensor::begin(bool forceTare)
 
     scale.begin(doutPin, sckPin, 128);
     scale.set_scale(calibFactor);
+
+    // HX711 cần một lúc sau khi cấp nguồn mới có mẫu đầu tiên;
+    // không chờ thì tare bị bỏ qua (lỗi "HX711 not ready, tare skipped").
+    if (!scale.wait_ready_timeout(2000))
+    {
+        Serial.printf("[SCALE] %s: HX711 chưa sẵn sàng sau 2 s\n", name);
+    }
 
     bool hasOffset = loadOffset();
 
@@ -91,14 +105,52 @@ void WeightSensor::updateFoodState(float w)
     }
 }
 
+float WeightSensor::readSample()
+{
+    return scale.get_units(1) + simOffset;
+}
+
 float WeightSensor::measure()
 {
-    if (!scale.is_ready())
-        return weight;
-    float newWeight = scale.get_units(5);
-    if (newWeight < 0)
-        newWeight = 0.0f;
-    weight = newWeight;
+    float v[MEDIAN_SAMPLES];
+    uint8_t n = 0;
+
+    for (uint8_t i = 0; i < MEDIAN_SAMPLES; i++)
+    {
+        if (scale.wait_ready_timeout(200))
+            v[n++] = readSample();
+    }
+    if (n == 0)
+        return weight; // HX711 không phản hồi → giữ giá trị cũ
+
+    // Sắp xếp chèn (n ≤ 5) rồi lấy phần tử giữa = trung vị
+    for (uint8_t i = 1; i < n; i++)
+    {
+        float key = v[i];
+        int8_t j = i - 1;
+        while (j >= 0 && v[j] > key)
+        {
+            v[j + 1] = v[j];
+            j--;
+        }
+        v[j + 1] = key;
+    }
+    float median = v[n / 2];
+    if (median < 0)
+        median = 0.0f;
+    lastMedian = median;
+
+    // EMA: y = α·x + (1 − α)·y_trước
+    if (!emaReady || fabsf(median - weight) > EMA_RESET_G)
+    {
+        weight = median; // lần đầu hoặc thay đổi bậc thang (nạp hộp) → không trễ
+        emaReady = true;
+    }
+    else
+    {
+        weight = EMA_ALPHA * median + (1.0f - EMA_ALPHA) * weight;
+    }
+
     updateFoodState(weight);
     return weight;
 }
@@ -108,7 +160,7 @@ float WeightSensor::measureFast()
     if (!scale.is_ready())
         return weight;
 
-    float newWeight = scale.get_units(1); // đọc 1 mẫu cho nhanh
+    float newWeight = readSample(); // đọc 1 mẫu cho nhanh
 
     if (newWeight < 0)
         newWeight = 0.0f;
@@ -124,7 +176,7 @@ float WeightSensor::measureFastFiltered(float maxStepGrams)
     if (!scale.is_ready())
         return weight;
 
-    float newWeight = scale.get_units(1);
+    float newWeight = readSample();
 
     if (newWeight < 0)
         newWeight = 0.0f;
@@ -199,7 +251,7 @@ void WeightSensor::saveOffset()
 
 void WeightSensor::tare(uint8_t samples)
 {
-    if (!scale.is_ready())
+    if (!scale.wait_ready_timeout(1000))
     {
         Serial.print("[SCALE] ");
         Serial.print(name);
@@ -216,6 +268,7 @@ void WeightSensor::tare(uint8_t samples)
     saveOffset();
 
     weight = 0.0f;
+    emaReady = false;
     foodState = FOOD_UNKNOWN;
     emptyWarned = false;
 

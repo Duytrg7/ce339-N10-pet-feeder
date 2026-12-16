@@ -71,7 +71,11 @@ File: [`firmware/diagram.json`](../firmware/diagram.json) — mở bằng extens
 | Nguồn thời gian | NTP, dự phòng RTC DS1302 | Chỉ NTP |
 | Hệ số cân | 410,13 / −374,17 (đã hiệu chuẩn) | 0,42 (load cell 5kg của Wokwi: 0–5 kg ↔ raw 0–2100) |
 
-> **Hạn chế mô phỏng:** khối lượng trên Wokwi đặt bằng thanh trượt và không tự giảm khi servo mở, nên chế độ xả theo gram sẽ hết thời gian chờ (15 s). Khi demo, kéo thanh trượt hộp chứa xuống trong lúc servo mở. Mốc 2 sẽ thêm chế độ giả lập khối lượng.
+> **Giả lập khối lượng trên Wokwi** (`ScaleTask`, chỉ bản `WOKWI_SIM`): thanh trượt Wokwi không tự đổi khi servo mở, nên firmware cộng thêm một khối lượng ảo vào số đọc:
+> - **Hộp:** tồn kho ảo (mặc định 1000 g) − lưu lượng 30 g/s × thời gian cửa mở.
+> - **Khay:** lượng đã rơi xuống − lượng thú đã ăn. Thú bắt đầu ăn 5 s sau khi xả xong, tốc độ 2 g/s, ăn 90% khẩu phần.
+>
+> Lệnh Serial để demo: `stock <g>` (nạp hộp), `eat <0–100>` (% khẩu phần thú sẽ ăn, ví dụ `eat 20` để tạo bữa bỏ ăn), `clean` (dọn khay), `sim` (xem trạng thái). Để thanh trượt cả hai cân ở 0.
 
 ---
 
@@ -94,44 +98,21 @@ ce339/N10/feeder/01/
 
 ### Payload
 
-**`telemetry`**
-```json
-{"ts":1762588800,"uptime_ms":123456,"hopper_g":812.4,"tray_g":35.0,"food":"PRESENT","feeding":false,"rssi":-58}
-```
-`ts` = epoch (giây) theo NTP, bằng `0` nếu chưa đồng bộ. `food` ∈ `PRESENT` / `EMPTY` / `UNKNOWN`.
+Định dạng chi tiết từng topic là **hợp đồng chung của nhóm**: [`docs/mqtt-payload.md`](mqtt-payload.md). Firmware, backend, dashboard và script đo đều theo file đó.
 
-**`state`** (retained)
-```json
-{"ts":1762588800,"uptime_ms":123456,"feeding":false,"lastFed":"07:30","gramsPerMeal":25.0,"feed0":{"h":7,"m":30},"feed1":{"h":18,"m":0}}
-```
+Ví dụ nhanh (bản tin thật do firmware sinh ra):
 
-**`status`** (retained): chuỗi `online` khi kết nối, broker tự đổi thành `offline` (LWT) khi ESP32 mất kết nối quá ~23 s (1,5 × keep-alive 15 s).
-
-**`event`**
 ```json
-{"type":"dispensed","mealId":"2026-11-08_07-30-00_schedule","time":"07:30","target_g":25.0,"actual_g":24.1,"trayBefore_g":3.2,"ts":...,"uptime_ms":...}
-{"type":"meal_consumed","mealId":"2026-11-08_07-30-00_schedule","time":"07:30","consumed_g":20.5,"trayAfter_g":6.8,"ts":...,"uptime_ms":...}
-{"type":"food_state","where":"hopper","state":"EMPTY","ts":...,"uptime_ms":...}
+telemetry: {"ts":1797409561,"uptime_ms":100000,"hopper_g":812.4,"tray_g":3.1,"food_state":"PRESENT","feeding":false,"rssi":-60}
+cmd:       {"id":17,"action":"feed","grams":20}
+ack:       {"id":17,"result":"accepted","uptime_ms":105392}
+ack:       {"id":17,"result":"done","dispensed_g":19.6,"uptime_ms":122365}
+event:     {"type":"feed","meal_id":"2026-12-16_07-00-00_manual","source":"manual","target_g":20.0,"dispensed_g":19.6,"tray_before_g":3.2, ...}
+event:     {"type":"anomaly","meal_id":"...","consumed_g":4.0,"z":-8.75,"threshold":-2.00,"mean_g":22.5,"std_g":0.4,"samples":5, ...}
+config:    {"grams_per_meal":25,"schedule":[{"h":7,"m":0},{"h":18,"m":30}],"low_food_g":100,"low_food_hyst_g":20}
 ```
 
-**`cmd`** → ESP
-```json
-{"id":17,"action":"feed","grams":20}
-```
-`id` do dashboard tự tăng, dùng để ghép với `ack` khi đo độ trễ. `grams` hợp lệ: 5–300.
-
-**`ack`**
-```json
-{"id":17,"status":"accepted","uptime_ms":125001}
-```
-Thứ tự trạng thái một lệnh: `accepted` → `feeding` (hoặc `fallback_feeding` khi hộp chứa không có số đo) → `done` / `done_fallback`.
-Lỗi: `error_busy`, `error_invalid_grams`, `error_bad_json`, `error_unknown_action`.
-
-**`config`** → ESP (retained, gửi một phần cũng được)
-```json
-{"feed0":{"h":7,"m":30},"feed1":{"h":18,"m":0},"gramsPerMeal":25}
-```
-ESP32 lưu vào NVS. Vì là retained, mỗi lần ESP32 kết nối lại sẽ nhận ngay cấu hình gần nhất.
+`status` (retained): `online` khi kết nối; broker tự đổi thành `offline` (LWT) khi ESP32 mất kết nối quá 1,5 × keep-alive (15 s trên phần cứng thật, 30 s trên Wokwi).
 
 ---
 
@@ -153,8 +134,9 @@ sequenceDiagram
         B-->>D: telemetry
         B-->>BE: telemetry → SQLite
     end
-    ESP->>B: event food_state (khi đổi trạng thái)
-    ESP->>B: event dispensed / meal_consumed (sau mỗi bữa)
+    ESP->>B: event low_food (vào / thoát cảnh báo, có hysteresis)
+    ESP->>B: event feed / meal_consumed (sau mỗi bữa)
+    ESP->>B: event anomaly (z-score ≤ −2 sau meal_consumed)
 ```
 
 ## 5. Luồng điều khiển
@@ -168,15 +150,15 @@ sequenceDiagram
 
     D->>B: cmd {"id":17,"action":"feed","grams":20}
     B->>ESP: cmd
-    ESP->>B: ack {"id":17,"status":"accepted"}
+    ESP->>B: ack {"id":17,"result":"accepted"}
     ESP->>S: mở cửa xả
     ESP->>B: ack feeding · state feeding=true
     S-->>ESP: cân hộp giảm đủ 20 g → đóng
-    ESP->>B: ack done · state feeding=false · event dispensed
+    ESP->>B: ack done (dispensed_g) · state feeding=false · event feed
     B-->>D: ack / state / event
     Note over D: độ trễ = lúc nhận ack "accepted" − lúc gửi cmd (cùng id)
 
-    D->>B: config (retained) {"feed0":{"h":7,"m":30}}
+    D->>B: config (retained) {"schedule":[{"h":7,"m":30}],"grams_per_meal":25}
     B->>ESP: config → lưu NVS → state
 ```
 
@@ -190,7 +172,7 @@ sequenceDiagram
 |---|---|---|
 | Chu kỳ gửi telemetry | Sai lệch ≤ 5% (10 s ± 0,5 s) | Hiệu `uptime_ms` giữa các bản tin liên tiếp, ≥ 100 mẫu |
 | Độ trễ lệnh dashboard → ESP32 | ≤ 2 s | 20 lần: thời điểm gửi `cmd` so với lúc nhận `ack accepted` cùng `id` |
-| Sai số xả theo gram | ≤ ±10% | 20 lần: `target_g` so với `actual_g` trong event `dispensed` (phần cứng thật) |
-| Cảnh báo hết thức ăn | Không báo lặp quanh ngưỡng | Cho khối lượng dao động 0–60 g; đếm số event `food_state` (ngưỡng trễ 5 g / 50 g) |
+| Sai số xả theo gram | ≤ ±10% | 20 lần: `target_g` so với `dispensed_g` trong event `feed` (phần cứng thật, hoặc Wokwi có giả lập khối lượng) |
+| Cảnh báo sắp hết thức ăn | Không báo lặp quanh ngưỡng | Cho khối lượng dao động quanh `low_food_g`; đếm số event `low_food` (hysteresis 100 g / 120 g, debounce 3 lần đo) |
 | Online/offline | Báo `offline` khi mất kết nối | Tắt mô phỏng; `status` đổi sang `offline` trong ≤ 30 s |
 | z-score bỏ ăn *(Mốc 3)* | Báo cáo tỉ lệ phát hiện / báo giả | Bộ kịch bản bữa ăn bình thường + bất thường |

@@ -62,6 +62,18 @@ public:
                                   char* outBuf,
                                   size_t outBufSize);
 
+    /**
+     * Copy baseline history (oldest -> newest) into out[]; returns number of values.
+     * Used to persist the baseline in NVS so it survives a reboot.
+     */
+    uint8_t copyHistory(float* out, uint8_t maxCount) const;
+
+    /**
+     * Rebuild baseline from a saved history (oldest -> newest).
+     */
+    void loadHistory(const float* in, uint8_t count);
+
+    float getZThreshold() const { return _zThreshold; }
     uint8_t getSampleCount() const { return _count; }
     float getLastMean() const { return _lastMean; }
     float getLastStdDev() const { return _lastStdDev; }

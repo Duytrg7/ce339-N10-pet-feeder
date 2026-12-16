@@ -9,6 +9,11 @@
 #define FOOD_EMPTY_THRESHOLD 5.0f
 #define FOOD_PRESENT_THRESHOLD 50.0f
 
+// Lọc khi đo thường (measure): trung vị MEDIAN_SAMPLES mẫu → EMA hệ số EMA_ALPHA
+#define MEDIAN_SAMPLES 5
+#define EMA_ALPHA 0.5f
+#define EMA_RESET_G 30.0f
+
 enum FoodState
 {
     FOOD_UNKNOWN,
@@ -26,6 +31,8 @@ public:
 
     bool isReady();
 
+    // Đo thường: lấy MEDIAN_SAMPLES mẫu, chọn trung vị (loại gai do thú tì/va chạm),
+    // rồi làm mượt bằng EMA. Chặn tối đa ~MEDIAN_SAMPLES × 100 ms (HX711 10 SPS).
     float measure();
     float measureFast();
     float measureFastFiltered(float maxStepGrams = 40.0f);
@@ -36,6 +43,11 @@ public:
 
     // Tare thủ công và lưu offset vào NVS
     void tare(uint8_t samples = 15);
+
+    // Giả lập trên Wokwi: cộng thêm một khối lượng ảo (gram) vào mỗi mẫu đọc.
+    // Phần cứng thật luôn để 0.
+    void setSimOffset(float grams) { simOffset = grams; }
+    float getLastMedian() const { return lastMedian; }
 
     // Debug
     long getOffset();
@@ -54,6 +66,12 @@ private:
 
     FoodState foodState;
     bool emptyWarned;
+
+    bool emaReady;
+    float lastMedian;
+    volatile float simOffset;
+
+    float readSample(); // 1 mẫu (gram) + simOffset
 
     void updateFoodState(float w);
     bool loadOffset();

@@ -25,13 +25,24 @@ def eval_telemetry_period(path: str, target_period_s: float = 10.0) -> str:
     rows = read_csv_rows(path)
     if len(rows) < 2:
         return "_chưa có đủ dữ liệu (cần ≥ 2 bản tin telemetry)_"
-    ts_list = [float(r["recv_ts_s"]) for r in rows if r.get("recv_ts_s")]
+    # Uu tien dong ho cua ESP32 (uptime_ms): Wokwi chay cham hon thoi gian thuc va
+    # ban tin gui bu (queued) toi don mot luc, nen gio nhan (recv_ts_s) khong phan anh chu ky that.
+    if rows and rows[0].get("uptime_ms"):
+        ts_list = [float(r["uptime_ms"]) / 1000.0 for r in rows if r.get("uptime_ms")]
+        basis = "uptime_ms"
+    else:
+        ts_list = [float(r["recv_ts_s"]) for r in rows if r.get("recv_ts_s")]
+        basis = "recv_ts_s"
     diffs = [ts_list[i] - ts_list[i - 1] for i in range(1, len(ts_list))]
+    diffs = [d for d in diffs if 0 < d <= 3 * target_period_s]  # bo lan khoi dong lai / mat mang dai
+    if not diffs:
+        return "_chưa có đủ dữ liệu hợp lệ_"
     mean_dt = statistics.mean(diffs)
     max_dev_pct = max(abs(d - target_period_s) / target_period_s * 100.0 for d in diffs)
     mean_dev_pct = abs(mean_dt - target_period_s) / target_period_s * 100.0
     status = "ĐẠT" if mean_dev_pct <= 5.0 else "CHƯA ĐẠT"
-    return f"TB = {mean_dt:.2f}s (lệch TB {mean_dev_pct:.2f}%, max {max_dev_pct:.2f}%, n={len(diffs)}) — **{status}**"
+    return (f"TB = {mean_dt:.2f}s (lệch TB {mean_dev_pct:.2f}%, max {max_dev_pct:.2f}%, n={len(diffs)}, "
+            f"theo {basis}) — **{status}**")
 
 
 def eval_cmd_latency(path: str, target_max_s: float = 2.0) -> str:

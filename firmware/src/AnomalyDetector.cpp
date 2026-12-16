@@ -132,6 +132,27 @@ AnomalyResult AnomalyDetector::evaluate(float eatenGrams) {
     return res;
 }
 
+uint8_t AnomalyDetector::copyHistory(float* out, uint8_t maxCount) const {
+    if (!out) return 0;
+    uint8_t n = (_count < maxCount) ? _count : maxCount;
+    // Oldest sample sits at _head when the window is full, otherwise at index 0
+    uint8_t start = (_count == _windowSize) ? _head : 0;
+    uint8_t skip = _count - n;
+    for (uint8_t i = 0; i < n; ++i) {
+        out[i] = _window[(start + skip + i) % _windowSize];
+    }
+    return n;
+}
+
+void AnomalyDetector::loadHistory(const float* in, uint8_t count) {
+    reset();
+    if (!in) return;
+    for (uint8_t i = 0; i < count; ++i) {
+        pushSample(in[i]);
+    }
+    computeStats(_lastMean, _lastStdDev);
+}
+
 size_t AnomalyDetector::formatEventJson(const AnomalyResult& res,
                                         uint64_t timestampSec,
                                         char* outBuf,
