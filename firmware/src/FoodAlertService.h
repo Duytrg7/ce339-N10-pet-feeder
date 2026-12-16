@@ -33,7 +33,7 @@ public:
     FoodAlertTransition update(float hopperGrams);
 
     /**
-     * Update thresholds at runtime (e.g. from ce339/N07/feeder/01/config).
+     * Update thresholds at runtime (e.g. from ce339/N10/feeder/01/config).
      */
     void setThresholds(float lowThresholdG, float hysteresisG = 30.0f, uint8_t debounceSamples = 3);
 
@@ -47,7 +47,7 @@ public:
     float getHighThreshold() const { return _lowThresholdG + _hysteresisG; }
 
     /**
-     * Format MQTT JSON payload for topic: ce339/N07/feeder/01/event
+     * Format MQTT JSON payload for topic: ce339/N10/feeder/01/event
      */
     size_t formatLowFoodEventJson(float hopperGrams,
                                   uint64_t timestampSec,

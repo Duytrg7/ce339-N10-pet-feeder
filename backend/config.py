@@ -7,7 +7,7 @@ MQTT_USER = os.getenv("MQTT_USER", "")
 MQTT_PASS = os.getenv("MQTT_PASS", "")
 
 # Gốc: ce339/<nhóm>/feeder/<device_id>/<loại> — xem docs/mqtt-payload.md
-MQTT_GROUP = os.getenv("MQTT_GROUP", "N07")
+MQTT_GROUP = os.getenv("MQTT_GROUP", "N10")
 TOPIC_ROOT = f"ce339/{MQTT_GROUP}/feeder"
 TOPIC_SUB = f"{TOPIC_ROOT}/+/#"   # mọi thiết bị, mọi loại topic
 

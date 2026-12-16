@@ -14,7 +14,7 @@
 
 // ===== Định danh thiết bị =====
 // Topic gốc: ce339/<MQTT_GROUP>/feeder/<DEVICE_ID>/...
-#define MQTT_GROUP "N07"
+#define MQTT_GROUP "N10"
 #define DEVICE_ID "01"
 
 #endif

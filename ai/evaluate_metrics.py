@@ -1,5 +1,5 @@
 """
-CE339 Nhom N07 - SV4 (AI + Do dac)
+CE339 Nhom N10 - SV4 (AI + Do dac)
 Doc cac file CSV trong thu muc data/ (va ai/meal_scenarios.csv) de tinh toan 5 chi tieu
 theo README, kiem tra DAT / KHONG DAT va xuat bang Markdown san sang dan vao bao cao.
 
@@ -95,7 +95,7 @@ def eval_zscore(csv_path: str) -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Tong hop 5 chi tieu do CE339 N07")
+    parser = argparse.ArgumentParser(description="Tong hop 5 chi tieu do CE339 N10")
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--ai-dir", default="ai")
     args = parser.parse_args()

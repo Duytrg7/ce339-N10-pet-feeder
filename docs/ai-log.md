@@ -1,4 +1,4 @@
-# Nhật ký sử dụng AI – CE339 Nhóm N07
+# Nhật ký sử dụng AI – CE339 Nhóm N10
 
 Ghi nhận quá trình sử dụng công cụ AI theo quy định **vùng XANH** của môn học.
 
@@ -6,7 +6,7 @@ Ghi nhận quá trình sử dụng công cụ AI theo quy định **vùng XANH**
 
 ### 1. Thiết kế module Sliding Z-score trên ESP32 (`AnomalyDetector`)
 - **Công cụ:** Gemini
-- **Mục đích:** Xây dựng lớp C++ `AnomalyDetector` chạy không cấp phát động trên ESP32, tính điểm Z-score trên cửa sổ trượt 14 bữa, hỗ trợ xuất chuỗi JSON đúng chuẩn topic `ce339/N07/feeder/01/event`.
+- **Mục đích:** Xây dựng lớp C++ `AnomalyDetector` chạy không cấp phát động trên ESP32, tính điểm Z-score trên cửa sổ trượt 14 bữa, hỗ trợ xuất chuỗi JSON đúng chuẩn topic `ce339/N10/feeder/01/event`.
 - **Cách kiểm chứng & chỉnh sửa:**
   - Đối chiếu công thức $\mu$, $\sigma$, chặn sàn `minStdDev = 2.0 g` và cơ chế không đưa mẫu bất thường vào baseline để tránh trượt nền khi thú bỏ ăn liên tiếp.
   - Biên dịch bằng `g++ -std=c++17 -Wall -Wextra` (0 lỗi, 0 cảnh báo) và chạy unit test kiểm tra các ca warm-up, bữa bình thường, bỏ ăn đơn lẻ, bỏ ăn 3 bữa liên tiếp.
@@ -23,4 +23,4 @@ Ghi nhận quá trình sử dụng công cụ AI theo quy định **vùng XANH**
 - **Mục đích:** Viết `zscore_simulator.py`, `hysteresis_test.py`, `mqtt_logger.py` (ghi CSV qua `paho-mqtt`) và `evaluate_metrics.py` (tự tính 5 chỉ tiêu từ CSV).
 - **Cách kiểm chứng & chỉnh sửa:**
   - Thực thi trực tiếp `zscore_simulator.py`, `hysteresis_test.py`, `evaluate_metrics.py` để xác nhận sinh đủ file CSV (`meal_scenarios.csv`, `hysteresis_sim.csv`) và tính đúng `TPR = 100.0%`, `FPR = 0.0%`.
-  - Kiểm tra cú pháp `mqtt_logger.py` bằng `py_compile` và đối chiếu đúng tiền tố topic `ce339/N07/feeder/01/`.
+  - Kiểm tra cú pháp `mqtt_logger.py` bằng `py_compile` và đối chiếu đúng tiền tố topic `ce339/N10/feeder/01/`.

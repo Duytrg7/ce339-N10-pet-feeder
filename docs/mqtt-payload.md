@@ -3,7 +3,7 @@
 Bổ sung chi tiết JSON cho cây topic trong README. Tên trường kế thừa dữ liệu Firebase cũ
 (`mealLogs`, `command/feedNow`, `schedule`, `config/gramsPerMeal`) để firmware chuyển đổi ít nhất.
 
-Gốc: `ce339/N07/feeder/01/` — mọi payload là JSON UTF-8 (trừ `status`).
+Gốc: `ce339/N10/feeder/01/` — mọi payload là JSON UTF-8 (trừ `status`).
 `ts` = epoch giây theo NTP của ESP32 (có thể 0 nếu chưa đồng bộ giờ).
 
 ## ESP32 → broker

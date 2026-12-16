@@ -1,4 +1,4 @@
-# Máy Cho Thú Cưng Ăn Tự Động – CE339 Nhóm N07
+# Máy Cho Thú Cưng Ăn Tự Động – CE339 Nhóm N10
 
 > Bài tập lớn môn **CE339 – Công nghệ IoT và ứng dụng**, HK1 2026–2027, Trường ĐH Công nghệ Thông tin – ĐHQG TP.HCM.
 > GV hướng dẫn: ThS. Nguyễn Duy Xuân Bách.
@@ -10,7 +10,7 @@ Hệ thống trên **ESP32** cho thú cưng ăn theo lịch, xả đúng số gr
 
 ## Nguồn gốc
 
-Dự án phát triển tiếp từ đồ án đã có sẵn: Máy cho thú cưng ăn tự động (ESP32 + Firebase). Các module tái sử dụng: `Feeder`, `WeightSensor`, `FeedSchedule`, `BuzzerService`, `TimeService`, giao diện web.
+Dự án phát triển tiếp từ đồ án cá nhân [Smart Pet Feeding System](https://github.com/Duytrg7/Smart-Pet-Feeding-System) (ESP32 + Firebase). Các module tái sử dụng: `Feeder`, `WeightSensor`, `FeedSchedule`, `BuzzerService`, `TimeService`, giao diện web.
 
 Phần làm mới trong môn CE339:
 
@@ -34,6 +34,8 @@ Phần làm mới trong môn CE339:
 ---
 
 ## Sơ đồ khối
+
+> Thiết kế chi tiết (bảng nối dây, payload từng topic, luồng giám sát / điều khiển, bảng chỉ tiêu): [`docs/design.md`](docs/design.md)
 
 ```mermaid
 flowchart LR
@@ -69,25 +71,27 @@ flowchart LR
 | Servo | `wokwi-servo` | Cửa xả thức ăn |
 | Nút nhấn | `wokwi-pushbutton` | Cho ăn tại chỗ |
 | Buzzer | `wokwi-buzzer` | Báo giờ ăn / cảnh báo |
-| LED | `wokwi-led` | Trạng thái online, cảnh báo |
+| LED + điện trở 220 Ω | `wokwi-led`, `wokwi-resistor` | Sáng khi đã kết nối MQTT |
 
-> Trên Wokwi, khối lượng load cell được chỉnh bằng thanh trượt và không tự giảm khi servo mở. Firmware có chế độ `SIM_MODE` để giả lập hộp chứa giảm, khay tăng khi xả và khay giảm dần khi thú ăn. Bản phần cứng thật dùng thêm RTC DS1302 (Wokwi không có linh kiện này).
+Sơ đồ nối dây: [`firmware/diagram.json`](firmware/diagram.json).
+
+> Trên Wokwi, khối lượng load cell được chỉnh bằng thanh trượt và không tự giảm khi servo mở. Chế độ giả lập khối lượng (hộp chứa giảm, khay tăng khi xả) sẽ thêm ở Mốc 2. Bản phần cứng thật dùng thêm RTC DS1302 (Wokwi không có linh kiện này).
 
 ---
 
 ## Cây topic MQTT
 
-Tiền tố bắt buộc: `ce339/N07/`
+Tiền tố bắt buộc: `ce339/N10/`
 
 | Topic | Hướng | Retained | Nội dung |
 |---|---|---|---|
-| `ce339/N07/feeder/01/telemetry` | ESP → | – | `{"ts":..., "hopper_g":..., "tray_g":...}` mỗi 10 s |
-| `ce339/N07/feeder/01/state` | ESP → | ✔ | Trạng thái: đang xả, lịch hiện tại, gram/bữa |
-| `ce339/N07/feeder/01/status` | ESP → | ✔ | `online` / `offline` (LWT) |
-| `ce339/N07/feeder/01/event` | ESP → | – | Nhật ký: `feed`, `meal_consumed`, `low_food`, `anomaly` |
-| `ce339/N07/feeder/01/ack` | ESP → | – | Phản hồi lệnh kèm `id` để đo độ trễ |
-| `ce339/N07/feeder/01/cmd` | → ESP | – | `{"id":17, "action":"feed", "grams":20}` |
-| `ce339/N07/feeder/01/config` | → ESP | ✔ | Lịch cho ăn, gram/bữa, ngưỡng cảnh báo (lưu NVS) |
+| `ce339/N10/feeder/01/telemetry` | ESP → | – | `{"ts":..., "hopper_g":..., "tray_g":..., "food":..., "feeding":...}` mỗi 10 s |
+| `ce339/N10/feeder/01/state` | ESP → | ✔ | Trạng thái: đang xả, lịch hiện tại, gram/bữa |
+| `ce339/N10/feeder/01/status` | ESP → | ✔ | `online` / `offline` (LWT) |
+| `ce339/N10/feeder/01/event` | ESP → | – | Nhật ký: `dispensed`, `meal_consumed`, `food_state` |
+| `ce339/N10/feeder/01/ack` | ESP → | – | Phản hồi lệnh kèm `id` để đo độ trễ |
+| `ce339/N10/feeder/01/cmd` | → ESP | – | `{"id":17, "action":"feed", "grams":20}` |
+| `ce339/N10/feeder/01/config` | → ESP | ✔ | Lịch cho ăn, gram/bữa, ngưỡng cảnh báo (lưu NVS) |
 
 ---
 
@@ -154,7 +158,7 @@ $$
 | `zThreshold` ($z_{\text{thresh}}$) | `2.0` | Ngưỡng kích hoạt bất thường khi $z \le -2.0$ |
 | `minStdDev` ($\sigma_{\min}$) | `2.0 g` | Sàn độ lệch chuẩn tối thiểu |
 
-#### Định dạng JSON xuất lên MQTT (`ce339/N07/feeder/01/event`)
+#### Định dạng JSON xuất lên MQTT (`ce339/N10/feeder/01/event`)
 Module tự động định dạng JSON bằng `AnomalyDetector::formatEventJson(...)` với trường `type` là `"anomaly"` (nếu bất thường) hoặc `"meal_consumed"` (nếu bình thường):
 
 ```json
@@ -197,9 +201,9 @@ stateDiagram-v2
 - **Ngưỡng dưới (`lowThresholdG`):** `200.0 g` — mức kích hoạt trạng thái sắp hết thức ăn.
 - **Độ rộng trễ (`hysteresisG`):** `30.0 g` → **Ngưỡng khôi phục:** `230.0 g`.
 - **Số mẫu xác nhận (`debounceSamples`):** `3` mẫu đọc liên tiếp thỏa ngưỡng mới chuyển trạng thái, loại bỏ nhiễu gai tức thời.
-- Hỗ trợ cập nhật ngưỡng động từ topic `ce339/N07/feeder/01/config` thông qua hàm `setThresholds(...)`.
+- Hỗ trợ cập nhật ngưỡng động từ topic `ce339/N10/feeder/01/config` thông qua hàm `setThresholds(...)`.
 
-#### Định dạng JSON xuất lên MQTT (`ce339/N07/feeder/01/event`)
+#### Định dạng JSON xuất lên MQTT (`ce339/N10/feeder/01/event`)
 ```json
 {"ts":1733220010,"type":"low_food","hopper_g":197.00,"low_thresh_g":200.00,"high_thresh_g":230.00}
 ```
@@ -229,14 +233,14 @@ FoodAlertService foodAlert(200.0f, 30.0f, 3);
 if (foodAlert.update(hopperGrams) == FoodAlertTransition::ENTER_LOW_FOOD) {
     char payload[160];
     foodAlert.formatLowFoodEventJson(hopperGrams, nowEpochSec, payload, sizeof(payload));
-    mqtt.publish("ce339/N07/feeder/01/event", payload);
+    mqtt.publish("ce339/N10/feeder/01/event", payload);
 }
 
 // 2) Sau khi kết thúc một bữa ăn (eatenGrams = lượng thức ăn đã giảm trên khay):
 AnomalyResult res = anomalyDetector.evaluate(eatenGrams);
 char payload[180];
 AnomalyDetector::formatEventJson(res, nowEpochSec, payload, sizeof(payload));
-mqtt.publish("ce339/N07/feeder/01/event", payload);
+mqtt.publish("ce339/N10/feeder/01/event", payload);
 ```
 
 ---
@@ -249,7 +253,7 @@ Bộ script tự động hóa toàn bộ khâu thu thập dữ liệu MQTT thự
 |---|---|---|
 | `ai/zscore_simulator.py` | Chạy bộ kịch bản 62 bữa ăn, tính TP/FP/TN/FN, TPR, FPR, F1 | `ai/meal_scenarios.csv` |
 | `ai/hysteresis_test.py` | So sánh ngưỡng đơn vs Hysteresis + Debounce trên 110 mẫu nhiễu | `ai/hysteresis_sim.csv` |
-| `ai/mqtt_logger.py` | Subscribe `ce339/N07/feeder/01/#`, ghi timestamp thực nhận telemetry/event, tự động bắn 20 lệnh `cmd` đo độ trễ `cmd → ack` và ghi sai số xả `feed` | `data/telemetry_log.csv`, `data/latency_log.csv`, `data/dispense_accuracy.csv`, `data/event_log.csv` |
+| `ai/mqtt_logger.py` | Subscribe `ce339/N10/feeder/01/#`, ghi timestamp thực nhận telemetry/event, tự động bắn 20 lệnh `cmd` đo độ trễ `cmd → ack` và ghi sai số xả `feed` | `data/telemetry_log.csv`, `data/latency_log.csv`, `data/dispense_accuracy.csv`, `data/event_log.csv` |
 | `ai/evaluate_metrics.py` | Đọc các file CSV trên, kiểm tra tiêu chí ĐẠT/CHƯA ĐẠT và in bảng Markdown | In trực tiếp ra terminal |
 
 #### Lệnh chạy kiểm thử và thu thập số liệu (chạy từ thư mục gốc dự án)
@@ -288,9 +292,9 @@ sequenceDiagram
     participant ESP as ESP32 (Feeder + SV4 Modules)
 
     Note over TEST,ESP: Kịch bản A — Đo độ trễ lệnh (20 lần) & Sai số xả
-    TEST->>MQTT: Publish ce339/N07/feeder/01/cmd<br/>{"id":1, "action":"feed", "grams":20}
+    TEST->>MQTT: Publish ce339/N10/feeder/01/cmd<br/>{"id":1, "action":"feed", "grams":20}
     MQTT->>ESP: Forward cmd
-    ESP-->>MQTT: Publish ce339/N07/feeder/01/ack {"id":1, ...}
+    ESP-->>MQTT: Publish ce339/N10/feeder/01/ack {"id":1, ...}
     MQTT-->>TEST: Nhận ack → Ghi latency_s vào data/latency_log.csv
     ESP->>ESP: Feeder xả nhịp (pulse) + chờ settle
     ESP-->>MQTT: Publish event {"type":"feed", "target_g":20, "actual_g":...}
@@ -352,7 +356,7 @@ Qua rà soát mã nguồn nền trong `firmware/src/` (`main.cpp`, `Feeder.h`, `
 | **Nhiễu mạng Broker công cộng** (`secrets.example.h`) | Dùng chung `broker.hivemq.com:1883` không định tuyến riêng | Độ trễ `cmd → ack` có thể xuất hiện gai đột biến (jitter) theo giờ cao điểm | Ghi đủ 20 mẫu, báo cáo đồng thời giá trị Trung bình (`TB`), phân vị `P95` và `Max` thay vì chỉ lấy 1 mẫu lẻ |
 
 > [!TIP]
-> **Thứ tự kiểm tra nhanh trước khi chốt số liệu Mốc 2:** Chạy `mqtt_logger.py` chế độ `listen` trước để xác nhận ESP32/Wokwi đã bắn đúng topic `ce339/N07/feeder/01/telemetry` mỗi 10 giây, sau đó mới chạy chế độ `benchmark` (20 lệnh) và cuối cùng chạy `evaluate_metrics.py` để xuất bảng kết quả sạch cho `README.md`.
+> **Thứ tự kiểm tra nhanh trước khi chốt số liệu Mốc 2:** Chạy `mqtt_logger.py` chế độ `listen` trước để xác nhận ESP32/Wokwi đã bắn đúng topic `ce339/N10/feeder/01/telemetry` mỗi 10 giây, sau đó mới chạy chế độ `benchmark` (20 lệnh) và cuối cùng chạy `evaluate_metrics.py` để xuất bảng kết quả sạch cho `README.md`.
 
 <details>
 <summary><strong>Checklist nghiệm thu nhanh phần việc SV4 (bấm để mở rộng)</strong></summary>
@@ -371,9 +375,9 @@ Qua rà soát mã nguồn nền trong `firmware/src/` (`main.cpp`, `Feeder.h`, `
 ## Cấu trúc thư mục
 
 ```
-ce339-N07-pet-feeder/
-├── firmware/    # Project PlatformIO cho ESP32
-├── wokwi/       # diagram.json, wokwi.toml
+ce339-N10-pet-feeder/
+├── firmware/    # Project PlatformIO cho ESP32 + diagram.json, wokwi.toml (mô phỏng VS Code)
+├── wokwi/       # Bản xuất cho wokwi.com (link nộp bài)
 ├── dashboard/   # Web MQTT qua WebSocket hoặc flow Node-RED
 ├── backend/     # Backend TH4 + SQLite
 ├── ai/          # Script/notebook z-score, dữ liệu kiểm thử
@@ -392,7 +396,7 @@ ce339-N07-pet-feeder/
 | **Git** | Quản lý mã nguồn (bắt buộc) | Windows: [git-scm.com/download/win](https://git-scm.com/download/win) · macOS: `xcode-select --install` · Ubuntu: `sudo apt install git` | `git --version` |
 | **VS Code** | Viết code | [code.visualstudio.com](https://code.visualstudio.com/) | `code --version` |
 | **PlatformIO IDE** (extension VS Code) | Build, nạp firmware ESP32 | Trong VS Code: Extensions (`Ctrl+Shift+X`) → tìm *PlatformIO IDE* → Install | Biểu tượng PlatformIO (đầu kiến) xuất hiện ở thanh bên trái |
-| **Wokwi** | Mô phỏng cục bộ | Truy cập qua browser | Không có |
+| **Wokwi for VS Code** (tuỳ chọn) | Mô phỏng cục bộ | Extensions → tìm *Wokwi Simulator* → Install (cần license miễn phí) | Lệnh `Wokwi: Start Simulator` có trong `Ctrl+Shift+P` |
 | **Python 3.10+** | Backend TH4, script AI | [python.org/downloads](https://www.python.org/downloads/) (Windows: tick *Add python.exe to PATH*) | `python --version` |
 
 > Khi cài Git trên Windows, giữ các lựa chọn mặc định. Bộ cài kèm sẵn **Git Bash**. Cài xong phải **đóng và mở lại** PowerShell / VS Code thì lệnh `git` mới nhận.
@@ -414,9 +418,26 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
 
 ## Cách chạy
 
-### Mô phỏng trên Wokwi
-- Link dự án: [_[link Wokwi]_](https://wokwi.com/projects/479270049281467393) 
-- Hoặc chạy cục bộ: build firmware bằng PlatformIO, mở `wokwi/diagram.json` trong VS Code, rồi `Ctrl+Shift+P` → **Wokwi: Start Simulator**.
+### Mô phỏng trên Wokwi (VS Code)
+`platformio.ini` có 2 môi trường build:
+- `esp32doit-devkit-v1`: phần cứng thật (mặc định).
+- `wokwi`: bản mô phỏng (cờ `WOKWI_SIM`). Tự dùng Wi-Fi `Wokwi-GUEST`, bỏ RTC, dùng hệ số cân của Wokwi.
+
+1. Cài extension **Wokwi Simulator**. Lần đầu: `Ctrl+Shift+P` → **Wokwi: Request a New License** (miễn phí).
+2. Build bản mô phỏng.
+
+   **PlatformIO CLI**, chạy trong thư mục `firmware/`:
+   ```bash
+   pio run -e wokwi
+   ```
+   Hoặc trong VS Code: thanh trạng thái dưới cùng → chọn môi trường `env:wokwi` → bấm ✓.
+3. `Ctrl+Shift+P` → **Wokwi: Start Simulator**. Extension đọc `firmware/wokwi.toml` và `firmware/diagram.json`.
+4. Bấm vào load cell để kéo thanh trượt khối lượng. Bấm nút **FEED** để cho ăn.
+
+### Mô phỏng trên wokwi.com (bản web, link nộp bài)
+Thư mục [`wokwi/`](wokwi/) chứa sẵn đúng bộ file wokwi.com cần: `sketch.ino`, các file `.h/.cpp`, `diagram.json`, `libraries.txt`. Tạo dự án ESP32 mới trên wokwi.com rồi tạo từng file cùng tên, dán nội dung vào. Chi tiết xem [`wokwi/README.md`](wokwi/README.md).
+
+Link dự án: _[điền link Wokwi]_
 
 ### Firmware
 1. Cài **VS Code + PlatformIO IDE** (xem [Chuẩn bị môi trường](#chuẩn-bị-môi-trường)).
@@ -435,11 +456,17 @@ Lệnh `git ...` giống nhau ở mọi terminal. Chỉ các lệnh thao tác fi
 
    **PlatformIO CLI**, chạy trong thư mục `firmware/`:
    ```bash
-   pio run                 # build
-   pio run -t upload       # nạp xuống ESP32 (cắm cáp USB)
-   pio device monitor      # xem Serial, thoát bằng Ctrl+C
+   pio run -e esp32doit-devkit-v1             # build bản phần cứng thật
+   pio run -e esp32doit-devkit-v1 -t upload   # nạp xuống ESP32 (cắm cáp USB)
+   pio device monitor                         # xem Serial, thoát bằng Ctrl+C
    ```
    > Lệnh `pio` chỉ có trong **PlatformIO Core CLI**. Chạy ở PowerShell thường sẽ báo *"pio is not recognized"*.
+
+### Kiểm tra MQTT (chưa có dashboard)
+Dùng [MQTTX](https://mqttx.app/) hoặc [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/):
+- Kết nối `broker.hivemq.com`, rồi subscribe `ce339/N10/feeder/01/#`.
+- Sau khoảng 10 s phải thấy `telemetry`, ngoài ra có `status` = `online` và `state`.
+- Gửi lệnh thử: publish vào `ce339/N10/feeder/01/cmd` nội dung `{"id":1,"action":"feed","grams":20}`, sau đó phải thấy các bản tin `ack`.
 
 ### Backend + Dashboard
 - Broker: `broker.hivemq.com` — ESP32/backend dùng TCP `1883`, dashboard dùng WebSocket `wss://broker.hivemq.com:8884/mqtt` (sửa trong `dashboard/public/config.js`).
@@ -498,8 +525,8 @@ python tools/latency_test.py --n 20        # đo độ trễ lệnh 20 lần, l�
 
    **PowerShell / Git Bash / Terminal:**
    ```bash
-   git clone https://github.com/Duytrg7/ce339-N07-pet-feeder.git
-   cd ce339-N07-pet-feeder
+   git clone https://github.com/Duytrg7/ce339-N10-pet-feeder.git
+   cd ce339-N10-pet-feeder
    ```
 4. **Tạo file bí mật** `secrets.h` từ file mẫu: xem bước 3 ở mục [Firmware](#firmware).
 
@@ -534,6 +561,11 @@ Theo quy định **vùng XANH** của môn học:
 
 | Phần | Công cụ AI | Mức độ | Người kiểm tra |
 |---|---|---|---|
+| `firmware/src/MqttService.h/.cpp` | Claude (Anthropic) | Sinh toàn bộ | _[tên SV]_ |
+| `firmware/src/main.cpp`: chuyển Firebase → MQTT, chống dội nút, LED trạng thái | Claude (Anthropic) | Sửa từ code cũ của nhóm | _[tên SV]_ |
+| `firmware/src/TimeService.*`, `FeedSchedule.h`: ưu tiên NTP, bản Wokwi, getter lịch | Claude (Anthropic) | Sửa từ code cũ của nhóm | _[tên SV]_ |
+| `firmware/diagram.json`, `wokwi.toml`, `platformio.ini` | Claude (Anthropic) | Sinh toàn bộ | _[tên SV]_ |
+| `README.md`, `docs/design.md` | Claude (Anthropic) | Sinh bản nháp, nhóm chỉnh sửa | _[tên SV]_ |
 | Module C++ `AnomalyDetector` (Sliding Z-score cho ESP32) | Gemini | Sinh khung code, công thức & unit test | Đặng Quang Huy |
 | Module C++ `FoodAlertService` (Hysteresis + Debounce) | Gemini | Sinh khung code & unit test trạng thái | Đặng Quang Huy |
 | Bộ script Python mô phỏng & đo chỉ tiêu (`ai/*.py`) | Gemini | Sinh script mô phỏng, MQTT logger & tổng hợp CSV | Đặng Quang Huy |

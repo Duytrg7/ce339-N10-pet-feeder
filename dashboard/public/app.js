@@ -1,4 +1,4 @@
-// Dashboard N07 Pet Feeder — MQTT qua WebSocket (thay Firebase) + lịch sử từ backend SQLite.
+// Dashboard N10 Pet Feeder — MQTT qua WebSocket (thay Firebase) + lịch sử từ backend SQLite.
 // Cây topic & payload: docs/mqtt-payload.md
 (() => {
   "use strict";

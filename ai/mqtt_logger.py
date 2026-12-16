@@ -1,5 +1,5 @@
 """
-CE339 Nhom N07 - SV4 (Do dac)
+CE339 Nhom N10 - SV4 (Do dac)
 Cong cu thu thap so lieu thuc te qua MQTT broker va luu thanh file CSV trong thu muc data/.
 
 Cai dat thu vien:
@@ -25,7 +25,7 @@ try:
 except ImportError:
     raise SystemExit("Thieu thu vien paho-mqtt. Chay: pip install paho-mqtt")
 
-PREFIX = "ce339/N07/feeder/01"
+PREFIX = "ce339/N10/feeder/01"
 TOPIC_TELEMETRY = f"{PREFIX}/telemetry"
 TOPIC_EVENT = f"{PREFIX}/event"
 TOPIC_CMD = f"{PREFIX}/cmd"
@@ -120,7 +120,7 @@ class MetricsLogger:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="CE339 N07 MQTT Metrics Logger (SV4)")
+    parser = argparse.ArgumentParser(description="CE339 N10 MQTT Metrics Logger (SV4)")
     parser.add_argument("--broker", default="broker.hivemq.com", help="Dia chi MQTT broker")
     parser.add_argument("--port", type=int, default=1883, help="Cong TCP MQTT")
     parser.add_argument("--data-dir", default="data", help="Thu muc luu CSV")

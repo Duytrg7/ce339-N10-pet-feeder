@@ -37,8 +37,16 @@ public:
     */
     void syncFromInternet();
 
-    /* Lấy thời gian hiện tại từ RTC */
+    /*
+       Lấy thời gian hiện tại
+       - Ưu tiên giờ hệ thống đã đồng bộ NTP
+       - Không có NTP: dùng RTC DS1302 (phần cứng thật)
+       - Bản Wokwi (WOKWI_SIM): không có RTC, chỉ dùng NTP
+    */
     RtcDateTime now();
+
+    /* true nếu thời gian hiện tại đáng tin (đã NTP, hoặc RTC có năm hợp lệ) */
+    bool isValid();
 
 private:
     // Giao tiếp 3 dây với RTC DS1302

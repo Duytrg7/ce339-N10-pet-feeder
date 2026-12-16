@@ -28,7 +28,7 @@ def _on_connect(client, userdata, flags, reason_code, properties):
 
 def _on_message(client, userdata, msg):
     now = time.time()
-    # ce339/N07/feeder/<device>/<kind>
+    # ce339/N10/feeder/<device>/<kind>
     parts = msg.topic[len(TOPIC_ROOT) + 1:].split("/")
     if len(parts) != 2:
         return

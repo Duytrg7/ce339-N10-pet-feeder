@@ -1,0 +1,7 @@
+# Wokwi Library Manager
+PubSubClient
+ArduinoJson
+ESP32Servo
+HX711 Arduino Library
+Rtc by Makuna
+Time
