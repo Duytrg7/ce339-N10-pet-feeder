@@ -247,7 +247,7 @@
   $("btn-feed").addEventListener("click", () => {
     const grams = Math.round(getManualFeedGrams() * 10) / 10;
     if (!(grams > 0)) return;
-    const id = Date.now();
+    const id = Math.floor(Date.now() / 1000);
     try {
       publishJson(TOPIC.cmd, { id, action: "feed", grams });
     } catch (e) {
